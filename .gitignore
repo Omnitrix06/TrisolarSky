@@ -1,0 +1,21 @@
+/work/
+/profile.log
+*.pdb
+
+# Local settings, signing material and machine-specific files
+options.xml*
+live.bin*
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+*.pem
+.env
+.env.*
+local.properties
+*.lnk
+*备份*.zip
+*.log
+Thumbs.db
+.DS_Store

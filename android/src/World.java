@@ -1,0 +1,109 @@
+package app.trisolar.sky;
+
+import android.content.*;
+import java.io.*;
+
+final class World {
+    static final int[] FPS={10,15,24,30,60};
+    static final double[] SPEED={.25,.5,1,2,4,8,.002};
+    static final String[] MODES={"双星伴行","八字轨道","混沌三体","纪元变迁"};
+    static final String[] INTRO={"两星互绕，行星围绕第三颗恒星运行，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，包括红矮星掠过、恒星吞噬、白矮星潮汐解体。"};
+    static final String[] SKIES={"经典银河","微光银河","冷暖星云","旋涡星系","纯黑底色","本地图片"};
+    static final String[] ELEMENTS={"时钟","日期与星期","文明纪年","文明状态","纪元与主星","全球均温","恒星速度条","速度曲线","天象提示","天象连线","轨道参考线","行星标记","恒星标记","天体光晕","三颗恒星","蓝色行星"};
+    static final int DEFAULT=0xffff ^ (1<<12);
+    final Context context;
+    final SharedPreferences prefs;
+    // Session controls never go into SharedPreferences.
+    static int selection;
+    static boolean paused;
+    // The service and controls run on the main thread. Never retain the wallpaper bitmap or Orbit.
+    static EventCounts stats;
+    static Chronicle history;
+    static boolean waiting;
+    final boolean owner;
+    Orbit now,live;
+    int mode,generation,delay,demo=-1,config;
+    double speed,clock,freeze;
+    boolean cycle,hit,rotate,previewFocus;
+
+    static SharedPreferences settings(Context c){return c.getSharedPreferences("sky",0);}
+    World(Context c,boolean real){
+        context=c.getApplicationContext();prefs=settings(c);owner=real;
+        for(String name:new String[]{"sky.bin","sky.bin.bak","sky.bin.new"})context.deleteFile(name);
+        if(prefs.contains("gen")||prefs.contains("pause")||prefs.contains("readings")||prefs.contains("tally")||prefs.contains("board")||prefs.contains("log"))
+            prefs.edit().remove("gen").remove("pause").remove("readings").remove("tally").remove("board").remove("log").apply();
+        configure();
+    }
+    int get(String name,int def){return prefs.getInt(name,def);}
+    boolean on(String name){return get(name,1)!=0;}
+    Orbit create(int kind,int seed,double pre,int first){
+        try{
+            boolean run=demo<0;
+            String rows=run&&get("custom",0)==1?prefs.getString("rows",""):null;
+            double[] lights=run?new double[]{get("L0",100)*.01,get("L1",100)*.01,get("L2",100)*.01}:null;
+            Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):0);
+            if(run){next.f.Cage=get("cage",0)==1;next.f.Range=get("range",1075)/250.;}
+            if(owner){
+                if(now!=null){next.counts.Inherit(now.counts);next.book=now.book;}
+                next.note("新星系 "+(next.custom?"自定义":seed));history=next.book;waiting=false;
+                stats=next.counts;
+            }
+            return next;
+        }
+        catch(IOException ex){throw new IllegalStateException(ex);}
+    }
+    void configure(){
+        delay=Math.round(1000f/FPS[get("fps",3)]);speed=SPEED[get("speed",2)];
+        rotate=get("rotate",0)!=0;
+        if(now!=null&&mode==get("mode",0)&&generation==selection&&config==get("config",0)){
+            Orbit u=demo<0?now:live;u.f.Cage=get("cage",0)==1;u.f.Range=get("range",1075)/250.;
+            if(u.mode<2||u.seed!=9004||u.custom)for(int i=0;i<3;i++)u.f.Lum[i]=get("L"+i,100)*.01;
+            return;
+        }
+        mode=get("mode",0);generation=selection;config=get("config",0);
+        demo=-1;cycle=previewFocus=false;live=null;
+        now=create(mode,mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,1);
+    }
+    void example(int n,boolean tour){
+        if(owner)return;
+        previewFocus=false;
+        if(n<0){if(live!=null)now=live;live=null;cycle=false;demo=-1;return;}
+        if(demo<0)live=now;
+        demo=n;cycle=tour;hit=false;clock=freeze=0;
+        now=create(2,Seeds.ID[n],Seeds.START[n],1);
+    }
+    void encounterDemo(int seed){
+        if(owner)return;
+        if(demo<0)live=now;
+        previewFocus=true;demo=7;cycle=hit=false;clock=freeze=0;
+        now=create(2,seed,0,1);
+    }
+    void step(double dt){
+        if(generation!=selection)configure();
+        if(paused&&demo<0)return;
+        if(now.closeSeconds<6)now.closeSeconds+=dt;
+        if(demo>=0){
+            clock+=dt;
+            if(clock>=14){example(cycle?(demo+1)%10:-1,cycle);return;}
+            if(now.f.Active){now.encounter(dt);if(!now.f.Active){hit=true;freeze=14;if(!cycle&&now.gone)clock=Math.max(13,clock);}return;}
+            if(now.gone)return;
+            if(freeze>0){freeze-=dt;return;}
+            double x=dt*Orbit.RATE*Seeds.SPEED[demo];
+            while(x>0&&!now.gone&&!now.f.Active){
+                double inc=Math.min(Orbit.DT,x);
+                now.advance(inc);x-=inc;
+                if(!hit&&now.hit(demo)){hit=true;if(demo<8){freeze=3.6;break;}}
+            }
+            return;
+        }
+        if(rotate)now.angle+=.042*dt;
+        if(now.f.Active){now.encounter(dt);return;}
+        if(now.gone){
+            if(get("manual",0)!=0){if(owner)waiting=true;return;}
+            now.ending+=dt;
+            if(now.ending>=(now.broken&&get("endFocus",0)!=0?1.15:.54)){
+                now=create(mode,now.next(),0,now.serial+1);
+            }
+        }else now.advance(dt*speed*Orbit.RATE);
+    }
+}

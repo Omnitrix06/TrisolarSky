@@ -1,0 +1,420 @@
+package app.trisolar.sky;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.util.TypedValue;
+import android.view.*;
+import android.widget.*;
+
+public final class Control extends Activity {
+    static final int NIGHT=0xff090f1b, CARD=0xff162438, ACTIVE=0xff21485d,
+        WHITE=0xffe9f2ff, MUTE=0xffa1bad2, CYAN=0xff84dfee;
+    static final String[] TABS={"桌面","背景","演算","尾迹","天象","统计"};
+    World world;
+    SkyPaint art;
+    Preview preview;
+    SharedPreferences prefs;
+    LinearLayout panel;
+    ScrollView scroll;
+    TextView status;
+    TextView[] tabs;
+    int page,body=3;
+    long last,update;
+    final class Preview extends View {
+        Preview(){super(Control.this);}
+        @Override protected void onDraw(Canvas c){
+            if(world==null||art==null)return;
+            long t=SystemClock.uptimeMillis();
+            world.step(last==0?0:Math.min(.15,(t-last)*.001));last=t;
+            art.draw(c,t,getWidth(),getHeight());
+            if(t>=update){
+                Orbit o=world.now;
+                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":Seeds.TITLE[world.demo])+"   ·   "+o.era()+"   ·   "+(int)(o.time/Flight.DAY)+" 日"+
+                    (page==4?"\nα "+(int)Math.toDegrees(o.alt[0])+"°     β "+(int)Math.toDegrees(o.alt[1])+"°     γ "+(int)Math.toDegrees(o.alt[2])+"°     大气 "+Math.round(o.air*100)+" %":""));
+                update=t+500;
+            }
+            if(isResumed)postInvalidateDelayed(World.paused&&world.demo<0?1000:Math.max(33,world.delay));
+        }
+    }
+    boolean isResumed;
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);prefs=World.settings(this);
+        if(b!=null){page=b.getInt("tab");body=b.getInt("body",3);}
+    }
+    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",page);b.putInt("body",body);}
+    @Override public void onStart(){
+        super.onStart();world=new World(this,false);
+        LinearLayout root=column();root.setFitsSystemWindows(true);
+        root.setPadding(dp(14),dp(8),dp(14),dp(6));root.setBackgroundColor(NIGHT);
+        LinearLayout header=row(root);
+        header.addView(label("三体星轨",21,WHITE),weighted(52,1));
+        button(header,"设为动态壁纸",true,this::apply);
+        preview=new Preview();
+        int compact=dp(Math.min(212,getResources().getConfiguration().screenHeightDp/4));
+        root.addView(preview,-1,compact);
+        preview.setContentDescription("点击放大或缩小星系预览");
+        preview.setOnClickListener(v->{
+            boolean expand=scroll.getVisibility()==View.VISIBLE;
+            scroll.setVisibility(expand?View.GONE:View.VISIBLE);
+            preview.setLayoutParams(new LinearLayout.LayoutParams(-1,expand?0:compact,expand?1:0));
+        });
+        status=label("",12,MUTE);status.setGravity(Gravity.CENTER);root.addView(status,-1,-2);
+        LinearLayout nav=row(root);tabs=new TextView[TABS.length];
+        for(int i=0;i<TABS.length;i++){
+            final int n=i;tabs[i]=button(nav,TABS[i],false,()->select(n));
+            tabs[i].setTextSize(13);tabs[i].setPadding(0,0,0,0);
+        }
+        scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        panel=column();scroll.addView(panel,-1,-2);setContentView(root);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(dp(14)+insets.getSystemWindowInsetLeft(),dp(6)+insets.getSystemWindowInsetTop(),dp(14)+insets.getSystemWindowInsetRight(),dp(4)+insets.getSystemWindowInsetBottom());return insets;
+        });
+        select(page);
+    }
+    @Override public void onResume(){super.onResume();isResumed=true;last=update=0;preview.invalidate();if(page==5)poll.run();}
+    @Override public void onPause(){isResumed=false;panel.removeCallbacks(poll);super.onPause();}
+    @Override public void onStop(){
+        super.onStop();if(art!=null)art.close();world=null;art=null;
+        setContentView(new View(this));panel=null;scroll=null;preview=null;status=null;tabs=null;shown=null;
+    }
+    int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    LinearLayout row(LinearLayout parent){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);parent.addView(l,-1,-2);return l;}
+    LinearLayout.LayoutParams weighted(int h,int weight){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(h),weight);p.setMargins(dp(2),dp(3),dp(2),dp(3));return p;
+    }
+    TextView label(String text,int size,int color){
+        TextView v=new TextView(this);v.setText(get("english",0)==1?Terms.UI(text):text);v.setTextColor(color);v.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);
+        v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(dp(3),dp(6),dp(3),dp(6));return v;
+    }
+    void style(TextView t,boolean active){
+        GradientDrawable bg=new GradientDrawable();bg.setColor(active?ACTIVE:CARD);bg.setCornerRadius(dp(9));
+        t.setBackground(bg);t.setTextColor(active?CYAN:WHITE);t.setSelected(active);
+    }
+    TextView button(LinearLayout box,String title,boolean active,Runnable action){
+        TextView b=label(title,14,WHITE);style(b,active);b.setGravity(Gravity.CENTER);b.setFocusable(true);
+        b.setOnClickListener(v->action.run());box.addView(b,weighted(43,1));return b;
+    }
+    void hint(String s){panel.addView(label(s,12,MUTE),-1,-2);}
+    void title(String s){panel.addView(label(s,14,CYAN),-1,-2);}
+    int get(String k,int fallback){return k.equals("pause")?(World.paused?1:0):prefs.getInt(k,fallback);}
+    void refresh(){if(world!=null){world.configure();if(art!=null)art.configure();preview.invalidate();}}
+    void put(String k,int n){
+        if(k.equals("endFocus"))world.previewFocus=false;
+        if(k.equals("pause"))World.paused=n!=0;
+        else if(k.equals("minimal")){
+            prefs.edit().putInt(k,n).putInt("clean",0).apply();select(0);
+        }else prefs.edit().putInt(k,n).apply();
+        if(k.equals("english")){recreate();return;}
+        refresh();
+    }
+    void toggle(String text,String key,int def){
+        Switch s=new Switch(this);s.setText(get("english",0)==1?Terms.UI(text):text);s.setTextSize(15);s.setTextColor(WHITE);
+        s.setChecked(get(key,def)==1);s.setOnCheckedChangeListener((v,on)->put(key,on?1:0));panel.addView(s,-1,dp(47));
+    }
+    void slider(String name,String key,int def,int lo,int hi,String unit){
+        LinearLayout line=row(panel);TextView value=label("",13,CYAN);
+        line.addView(label(name,14,WHITE),weighted(48,3));
+        SeekBar bar=new SeekBar(this);line.addView(bar,weighted(48,6));
+        value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);line.addView(value,weighted(48,2));
+        bar.setMax(hi-lo);int n=get(key,def);bar.setProgress(n-lo);value.setText(n+unit);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int p,boolean manual){if(manual){value.setText((p+lo)+unit);put(key,p+lo);}}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+    }
+    void choose(String heading,String key,int def,String[] items){
+        LinearLayout line=row(panel);line.addView(label(heading,15,WHITE),weighted(46,1));
+        button(line,items[get(key,def)]+"  ▾",false,()->new AlertDialog.Builder(this).setTitle(heading)
+            .setSingleChoiceItems(items,get(key,def),(dialog,i)->{
+                if(key.equals("bg")&&i==5){pick();dialog.dismiss();return;}
+                if(key.equals("massModel"))prefs.edit().putInt(key,i).putInt("config",get("config",0)+1).apply();else if(key.equals("mode"))prefs.edit().remove("rows").remove("custom").putInt("config",get("config",0)+1).putInt("mode",i).apply();else put(key,i);refresh();dialog.dismiss();select(page);
+            }).show());
+    }
+    void select(int i){
+        if(scroll.getVisibility()!=View.VISIBLE)preview.performClick();
+        int y=page==i?scroll.getScrollY():0;page=i;panel.removeAllViews();
+        for(int j=0;j<tabs.length;j++)style(tabs[j],j==i);
+        panel.removeCallbacks(poll);shown=null;
+        if(i==5&&art!=null){art.close();art=null;}
+        if(i!=5&&art==null){art=new SkyPaint(world);last=0;}
+        preview.setVisibility(i==5?View.GONE:View.VISIBLE);
+        status.setVisibility(i==5?View.GONE:View.VISIBLE);
+        if(i==0)elements();else if(i==1)skies();else if(i==2)motion();else if(i==3)trails();else if(i==4)events();
+        else {statistics();if(isResumed)poll.run();}
+        scroll.post(()->{if(scroll!=null)scroll.scrollTo(0,y);});update=0;
+    }
+    void elements(){
+        LinearLayout bar=row(panel);
+        button(bar,"完整信息",false,()->layout(World.DEFAULT));
+        button(bar,"只留时钟",false,()->layout(0xe003));
+        button(bar,get("clean",0)==0?"隐藏信息":"恢复信息",false,()->{put("clean",1-get("clean",0));select(0);});
+        toggle("简约模式","minimal",1);
+        bodyColors();
+        slider("不透明度","opacity",100,10,100,"%");
+        slider("星系水平","systemX",50,15,85,"%");slider("星系垂直","systemY",50,20,80,"%");
+        slider("星系大小","systemSize",100,50,150,"%");
+        button(row(panel),"星系回到正中",false,()->{prefs.edit().remove("systemX").remove("systemY").remove("systemSize").apply();refresh();select(0);});
+        slider("时钟位置","clockPosition",22,10,35,"%");
+        slider("时钟水平","clockX",0,-25,25,"%");slider("时钟大小","clockSize",100,60,150,"%");
+        slider("信息水平","hudX",0,-12,12,"%");slider("信息垂直","hudY",0,-35,4,"%");
+        slider("信息大小","hudSize",100,65,135,"%");
+        hint("更改自动保存。隐藏天体时，相应的标记和尾迹也会隐藏。");
+        LinearLayout line=null;
+        for(int j=0;j<World.ELEMENTS.length;j++){
+            if(j%2==0)line=row(panel);
+            final int bit=1<<j;
+            CheckBox b=new CheckBox(this);b.setText(get("english",0)==1?Terms.UI(World.ELEMENTS[j]):World.ELEMENTS[j]);b.setTextColor(WHITE);b.setTextSize(14);
+            b.setChecked((get("elements",World.DEFAULT)&bit)!=0&&
+                (bit>=8192||(get("clean",0)==0&&(bit<8||get("minimal",1)==0))));
+            b.setOnCheckedChangeListener((v,on)->{
+                int old=get("elements",World.DEFAULT);
+                if((get("clean",0)>0&&bit<8192)||(get("minimal",1)!=0&&bit>=8&&bit<8192))layout(on?old|bit:old&~bit);
+                else put("elements",on?old|bit:old&~bit);
+            });
+            line.addView(b,weighted(42,1));
+        }
+    }
+    void bodyColors(){
+        title(get("english",0)==1?"Body colors":"天体配色");
+        LinearLayout line=row(panel);
+        String[] labels={"α","β","γ",get("english",0)==1?"Planet":"行星"};
+        for(int i=0;i<4;i++){
+            final int j=i;
+            String key="body"+j;
+            int color=get(key,SkyPaint.COLORS[j]);
+            TextView swatch=button(line,labels[j],false,()->{
+                EditText input=new EditText(this);input.setSingleLine();
+                input.setText(String.format("#%06X",color&0xffffff));input.selectAll();
+                new AlertDialog.Builder(this).setView(input).setTitle(labels[j]+"   /   #RRGGBB")
+                  .setNegativeButton(android.R.string.cancel,null)
+                  .setNeutralButton(get("english",0)==1?"Reset":"本星原色",(d,k)->{
+                      prefs.edit().remove(key).apply();refresh();select(0);
+                  }).setPositiveButton(android.R.string.ok,(d,k)->{
+                      String hex=input.getText().toString().trim();
+                      if(!hex.matches("#?[0-9a-fA-F]{6}")){note("颜色格式应为 #RRGGBB");return;}
+                      put(key,Color.parseColor(hex.startsWith("#")?hex:"#"+hex));select(0);
+                  }).show();
+            });
+            swatch.setBackgroundColor(color);
+            swatch.setTextColor(Color.red(color)*299+Color.green(color)*587+Color.blue(color)*114>152000?NIGHT:WHITE);
+        }
+    }
+    void layout(int bits){
+        SharedPreferences.Editor edit=prefs.edit().putInt("clean",0).putInt("elements",bits);
+        edit.putInt("minimal",0).apply();refresh();select(0);
+    }
+    void skies(){
+        choose("宇宙背景","bg",0,World.SKIES);
+        button(row(panel),"自定义纯色  /  #RRGGBB",false,()->{
+            EditText input=new EditText(this);input.setSingleLine();input.setText(String.format("#%06X",get("solid",0)));
+            new AlertDialog.Builder(this).setView(input).setTitle("输入颜色").setNegativeButton("取消",null)
+              .setPositiveButton("应用",(d,i)->{try{int rgb=Color.parseColor(input.getText().toString().trim());
+                    prefs.edit().putInt("solid",rgb&0xffffff).putInt("bg",4).apply();refresh();select(1);
+                }catch(IllegalArgumentException e){note("颜色格式应为 #RRGGBB");}}).show();
+        });
+        choose("背景解码上限","quality",0,new String[]{"省内存 · 480","标准 · 960","高清 · 1440"});
+        slider("底图亮度","light",100,0,100,"%");slider("星点密度","density",70,0,150,"%");
+        slider("星点亮度","starLight",70,0,150,"%");slider("漂移速度","drift",15,0,100,"%");
+        toggle("星点闪烁","blink",1);toggle("完整显示底图","fit",0);
+        LinearLayout line=row(panel);button(line,"选择本地图片",false,this::pick);
+        button(line,"恢复经典银河",false,()->{
+            SharedPreferences.Editor e=prefs.edit();for(String k:new String[]{"bg","quality","light","density","starLight","drift","blink","fit"})e.remove(k);
+            e.apply();refresh();select(1);
+        });
+        hint("背景按需缩小，星球和文字按屏幕尺寸绘制。图片不可用时临时使用微光银河。");
+    }
+    void motion(){
+        hint("1× 每秒约 49 个模拟日。慢放可观察日出和日落。");
+        choose("轨道模式","mode",0,World.MODES);
+        hint(World.INTRO[get("mode",0)]);
+        if(get("custom",0)==0&&(get("mode",0)==0||get("mode",0)==2)){
+            choose("天体质量","massModel",1,new String[]{"旧版质量","小说近似","南门二参考"});
+            hint(new String[]{"恒星 1.12 / 0.84 / 1.06，行星 1 地球质量。","假设三颗恒星各 1 个太阳质量，行星 1 个地球质量。","恒星 1.0788 / 0.9092 / 0.1221，行星取比邻星 b 质量下限 1.07。仅参考质量。"}[get("massModel",1)]);
+        }
+        choose("时间流速","speed",2,new String[]{"0.25 ×","0.5 ×","1 ×","2 ×","4 ×","8 ×","0.002 × 慢放"});
+        choose("帧率上限","fps",3,new String[]{"10 fps","15 fps","24 fps","30 fps","60 fps"});
+        toggle("缓慢环绕","rotate",0);toggle("暂停实况","pause",0);
+        toggle(get("english",0)==1?"Auto close-up":"自动终结特写","endFocus",0);
+        LinearLayout views=row(panel);
+        button(views,"预览终结特写",false,()->{world.example(8,false);world.previewFocus=true;update=0;});
+        button(views,"回到实况",false,()->{world.example(-1,false);update=0;});
+        button(row(panel),"生成新星系",false,()->{World.selection++;prefs.edit().remove("rows").remove("custom").apply();refresh();select(2);});
+        lab();
+        hint("仅保存设置。每次启动从第 0 年、第 1 号文明开始。本次运行内自动换星系时编号递增，熄屏暂停。");
+    }
+    void seedEditor(){
+        LinearLayout box=column();box.setPadding(dp(12),0,dp(12),0);
+        box.addView(label("四行依次为 α、β、γ、行星。每行填质量、XYZ 位置（AU）、XYZ 速度（km/s）。恒星质量用太阳，行星用地球。可长按复制或粘贴。",13,MUTE));
+        EditText rows=new EditText(this);
+        rows.setTextColor(WHITE);rows.setTextSize(12);rows.setMinLines(5);rows.setMaxLines(10);
+        rows.setTypeface(Typeface.MONOSPACE);
+        Orbit base=world.create(world.mode,world.demo<0?world.now.seed:world.live.seed,0,1);
+        rows.setText(prefs.getString("rows",base.elements()));box.addView(rows,-1,-2);
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle("文明种子  /  Civ seed").setView(box)
+          .setPositiveButton("应用",null).setNegativeButton("取消",null)
+          .setNeutralButton("使用预设",(d,i)->{prefs.edit().remove("rows").remove("custom").putInt("config",get("config",0)+1).apply();refresh();select(2);}).show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String text=rows.getText().toString();
+            if(!Orbit.parse(text,new Flight())){rows.setError("需 28 个数字，质量 0.08 到 10，其余绝对值 ≤ 500，天体不能重叠");return;}
+            prefs.edit().putString("rows",text).putInt("custom",1).putInt("config",get("config",0)+1).apply();
+            dlg.dismiss();refresh();select(2);
+        });
+    }
+    void lab(){
+        title("演算实验室  /  Orbit Lab");
+        button(row(panel),get("custom",0)==0?"编辑文明种子":"自定义初值已开启 · 编辑或恢复",false,this::seedEditor);
+        toggle("越界后手动重启","manual",0);
+        toggle("引力牢笼 · 人为反射边界","cage",0);
+        slider("边界 0.01 AU","range",1075,100,5000,"");
+        for(int j=0;j<3;j++)slider("光度 × "+Orbit.HOST[j],"L"+j,100,0,500,"%");
+        hint("位置以质心为原点。光度按各星本征值的百分比设置，调整后续算。");
+        toggle("桌面英文  /  English HUD","english",0);
+        toggle("物理检查提示","audit",1);
+        toggle("轻触时钟打开控制中心","clockTap",1);
+        title("近掠演算  /  仅预览");
+        String[] labels={"部分剥离","恒星吞噬","完整幸存","潮汐解体"};
+        LinearLayout line=null;
+        for(int i=0;i<4;i++){
+            int n=i;if(i%2==0)line=row(panel);
+            button(line,labels[n],false,()->{world.encounterDemo(9001+n);update=0;});
+        }
+        hint("日长约 24 小时。红矮星、普通恒星、白矮星的近掠初值不同，结局由粒子计算决定。");
+        button(row(panel),"返回实况",true,()->{world.example(-1,false);update=0;});
+        button(row(panel),"恢复出厂设置",false,()->new AlertDialog.Builder(this).setMessage("还原全部显示设置和初值？")
+            .setNegativeButton("取消",null).setPositiveButton("恢复",(d,i)->{
+                World.paused=false;World.selection=0;
+                prefs.edit().clear().putInt("config",get("config",0)+1).apply();refresh();select(2);
+            }).show());
+    }
+    void trails(){
+        LinearLayout line=row(panel);
+        for(int i=0;i<4;i++){
+            final int j=i;
+            button(line,SkyPaint.BODIES[i],i==body,()->{body=j;select(3);});
+        }
+        toggle("显示尾迹","show"+body,0);
+        slider("时长","length"+body,16,1,90," 秒");slider("粗细","width"+body,100,25,400,"%");
+        slider("亮度","luma"+body,100,10,200,"%");slider("渐隐","fade"+body,100,15,300,"%");
+        title("尾迹颜色");LinearLayout colors=row(panel);
+        int automatic=get("body"+body,SkyPaint.COLORS[body]);
+        for(int color:new int[]{automatic,0xffcef7ff,0xff8196ff,0xffe8a0fb,0xff87ffcd,0xffffa546}){
+            final int rgb=color;
+            TextView b=button(colors,"●",get("hue"+body,automatic)==color,()->{
+                if(rgb==automatic){prefs.edit().remove("hue"+body).apply();refresh();}
+                else put("hue"+body,rgb);
+                select(3);
+            });
+            b.setTextColor(rgb);b.setTextSize(21);
+        }
+        LinearLayout actions=row(panel);
+        button(actions,"全部开启",false,()->tails(1));button(actions,"全部关闭",false,()->tails(0));
+        hint("尾迹记录走过的路径，长度按 1 倍速计算。刚启动时长尾迹需要时间积累。");
+    }
+    void tails(int n){
+        SharedPreferences.Editor e=prefs.edit();for(int i=0;i<4;i++)e.putInt("show"+i,n);
+        e.apply();refresh();select(3);
+    }
+    void events(){
+        hint("仅在上方预览区演示，每段约 14 秒。桌面实况不受影响。");
+        for(int i=0;i<10;i+=2){
+            LinearLayout line=row(panel);
+            for(int j=i;j<i+2;j++){
+                final int id=j;button(line,Seeds.TITLE[j],false,()->{world.example(id,false);update=0;});
+            }
+        }
+        LinearLayout line=row(panel);
+        button(line,"轮播天象",false,()->{world.example(0,true);update=0;});
+        button(line,"回到实况",true,()->{world.example(-1,false);update=0;});
+    }
+    EventCounts shown;
+    int revision;
+    final Runnable poll=new Runnable(){
+        public void run(){
+            if(page!=5||panel==null||!isResumed)return;
+            if(World.stats!=shown||(shown!=null&&revision!=shown.revision))statistics();
+            panel.postDelayed(this,1000);
+        }
+    };
+    void cell(LinearLayout line,String text,int col,boolean header){
+        TextView v=label(text,14,header?MUTE:col==2?CYAN:WHITE);
+        v.setGravity(Gravity.CENTER_VERTICAL|(col==0?Gravity.START:Gravity.END));
+        LinearLayout.LayoutParams p=weighted(1,col==0?3:2);p.height=-2;
+        p.topMargin=p.bottomMargin=0;line.addView(v,p);
+    }
+    void statistics(){
+        panel.removeAllViews();shown=World.stats;
+        if(shown==null){
+            title("等待桌面实况");
+            hint("请先设为动态壁纸，回到主屏幕后再查看。预览和演示不参与统计。");
+            return;
+        }
+        revision=shown.revision;
+        int seen=0;for(long n:shown.Total)if(n!=0)seen++;
+        LinearLayout bar=row(panel);
+        bar.addView(label("本次已观测  "+seen+" / "+shown.Total.length+" 项",15,CYAN),weighted(46,2));
+        button(bar,"清零统计",false,()->new AlertDialog.Builder(this).setTitle("清零统计")
+            .setMessage("清空本星系和本次运行的全部次数？演算会继续。")
+            .setNegativeButton("取消",null).setPositiveButton("清零",(d,i)->{
+                if(World.stats!=null)World.stats.Clear();
+                if(panel!=null&&page==5)statistics();
+            }).show());
+        if(World.waiting)button(row(panel),"继续到新星系",true,()->{World.selection++;refresh();note("返回桌面后生效");});
+        if(World.history!=null){
+            Chronicle b=World.history;title("文明排行 · 生存日数");
+            if(b.Used==0)hint("等待首个文明终结");
+            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+Math.round(b.Days[j]*10)/10.+" 天      "+b.End[j]+"    /    "+b.Seed[j]);
+            title("文明日志 · 最近记录");
+            for(String line:b.Notes)if(line!=null)hint(line);
+        }
+        hint("只统计桌面实况。壁纸不可见时暂停，预览和演示不计入。换星系保留累计，壁纸服务重建后清零。");
+        for(int group=0;group<EventCounts.Groups.length;group++){
+            LinearLayout header=row(panel);header.setBackgroundColor(CARD);
+            cell(header,EventCounts.Groups[group],0,true);cell(header,"本星系",1,true);cell(header,"本次运行",2,true);
+            for(int r=0;r<10;r++){
+                int id=group*10+r;
+                LinearLayout line=row(panel);
+                if(r%2!=0)line.setBackgroundColor(0xff0f1929);
+                cell(line,EventCounts.Names[id],0,false);
+                cell(line,Long.toString(shown.Current[id]),1,false);
+                cell(line,Long.toString(shown.Total[id]),2,false);
+            }
+        }
+        hint("持续现象只计一次。文明毁灭按死因分列，行星撕裂单独统计。");
+    }
+    void apply(){
+        try{
+            startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,SkyService.class)));
+        }catch(ActivityNotFoundException ex){
+            try{startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER));}
+            catch(ActivityNotFoundException ignored){note("请在系统壁纸设置中选择三体星轨");}
+        }
+    }
+    void note(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    void pick(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+            .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),42);}
+        catch(ActivityNotFoundException e){note("设备没有可用的文件选择器");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=42||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        try{
+            int flag=Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            getContentResolver().takePersistableUriPermission(uri,flag);
+            String old=prefs.getString("photo","");
+            prefs.edit().putString("photo",uri.toString()).putInt("imageId",get("imageId",0)+1).putInt("bg",5).apply();
+            if(old.length()>0&&!old.equals(uri.toString()))try{
+                getContentResolver().releasePersistableUriPermission(Uri.parse(old),flag);
+            }catch(SecurityException ignored){}
+            refresh();if(panel!=null)select(1);
+        }catch(SecurityException ex){note("图片无法持续读取，请重新选择");}
+    }
+}

@@ -1,0 +1,306 @@
+package app.trisolar.sky;
+
+import static java.lang.Math.*;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** Fixed observation cadence, adaptive orbital substeps and a local encounter solver. */
+final class Orbit {
+    static final double DT=Flight.DT, RATE=.213;
+    static final int CAP=482; // one sample every 0.188 s at 1x
+    static final String[] HOST={"α","β","γ"};
+    static final String[] LIFE={"生存繁衍","正在脱水","脱水休眠","浸泡复苏","极寒","高温","缺氧","潮汐撕裂","恒星吞噬"};
+    final Flight f=new Flight();
+    final double[] p=f.P,v=f.V,m=f.M,dir=new double[9],
+        grav=new double[9],g=new double[3],r=new double[3],alt=new double[3],
+        omega=new double[3],bind=new double[3],slow=new double[3],span=new double[3];
+    final float[] history=new float[CAP*12],speeds=new float[CAP*3];
+    final int mode,seed;
+    int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
+    double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
+        air=1,water=1,stress,relief,damage,safe,loss,born,died,progress,ending,angle;
+    boolean stable,aligned,triple,gone,broken,shelter;
+    double closeSeconds=6;
+    final double[] sunlight=new double[9];
+    final ClimateGrid grid;
+    final EventCounts counts=new EventCounts();
+    double tripleTime=-1,alignTime=-1;
+    boolean tidalWarning,thin;
+    Particles debris;
+    float focus(){
+        if(debris!=null)return (float)min(1,debris.Seconds/.65);
+        if(life<4)return 0;
+        double t=clamp(min(closeSeconds/1.25,(6-closeSeconds)/1.45));
+        return (float)(t*t*(3-2*t));
+    }
+    double temp(){return degree-273.15;}
+    double years(){return time*Flight.YEAR;}
+    int age(){return (int)(((life>=4?died:time)-born)*Flight.YEAR);}
+    String era(){return broken?state():stable?"恒纪元":"乱纪元";}
+    String sky(){
+        if(gone||f.Active)return state();
+        if(aligned)return "三日连珠";
+        if(triple)return "三日凌空";
+        if(still!=0)return "飞星不动";
+        if(tide>.2)return "强潮汐";
+        return fly==7?"三颗飞星":Integer.bitCount(fly)==2?"两颗飞星":visible==0?(local>0?"微光":"夜面"):visible==1?"单日当空":visible==2?"双日同天":"三日升落";
+    }
+    static int index(int[] a,int n){for(int i=0;i<a.length;i++)if(a[i]==n)return i;return -1;}
+    int next(){return mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
+    Orbit(InputStream input,int mode,int seed,double start) throws IOException {
+        this(input,mode,seed,start,1);
+    }
+    Orbit(InputStream input,int mode,int seed,double start,int first) throws IOException {
+        this(input,mode,seed,start,first,null,null);
+    }
+    Orbit(InputStream input,int mode,int seed,double start,int first,String initial,double[] light) throws IOException {
+        this(input,mode,seed,start,first,initial,light,0);
+    }
+    Orbit(InputStream input,int mode,int seed,double start,int first,String initial,double[] light,int model) throws IOException {
+        serial=first;
+        this.mode=mode;this.seed=seed;
+        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>3)throw new IOException("seed");
+        byte[] row=new byte[224];
+        try(DataInputStream in=new DataInputStream(input)){
+            int bank=model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
+            int offset=(bank*Seeds.ALL.length+i)*row.length;
+            while(offset>0){int skipped=in.skipBytes(offset);if(skipped<=0){in.readByte();skipped=1;}offset-=skipped;}
+            in.readFully(row);
+        }
+        ByteBuffer b=ByteBuffer.wrap(row).order(ByteOrder.LITTLE_ENDIAN);
+        for(double[] a:new double[][]{p,v,m})for(i=0;i<a.length;i++)a[i]=b.getDouble();
+        if(light!=null)System.arraycopy(light,0,f.Lum,0,3);
+        custom=parse(initial,f);
+        if(!custom&&mode>=2&&seed>=9001&&seed<=9005)f.Preset(seed);else f.Init();
+        observe(0);
+        degree=ground=min(580,max(100,pow(flux*1361*.7/4/(5.670374419e-8*.61),.25)));
+        grid=new ClimateGrid(degree);
+        sample();
+        advance(start);
+    }
+    static double norm(double[] a,int k){return sqrt(a[k]*a[k]+a[k+1]*a[k+1]+a[k+2]*a[k+2]);}
+    void sample(){
+        for(int i=0;i<12;i++)history[head*12+i]=(float)p[i];
+        for(int i=0;i<3;i++)speeds[head*3+i]=(float)norm(v,i*3);
+        head=(head+1)%CAP;count=min(CAP,count+1);
+    }
+    Chronicle book=new Chronicle();
+    boolean eco,custom;
+    double sterile,passLeft;
+    String state(){
+        return f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
+    }
+    void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
+    void advance(double dt){
+        if(gone||f.Active)return;
+        left+=dt;
+        while(left+1e-14>=DT&&!gone&&!f.Active){
+            left-=DT;
+            double h=f.Step();time=f.Clock;
+            if(h>0){observe(h);climate(h);}
+            if(++steps%48==0)sample();
+            if(f.Active){debris=f.Cloud;left=0;counts.Hit(EventCounts.PASS);note(state());}
+            else if(f.Collision||f.Escaped){gone=true;counts.Hit(f.Collision?EventCounts.CRASH:EventCounts.EXIT);note(state());}
+        }
+    }
+    void encounter(double seconds){
+        passLeft+=seconds;
+        while(f.Active&&passLeft>=1./60){
+            passLeft-=1./60;double old=time;
+            f.Pass(1./60);time=f.Clock;debris=f.Cloud;
+            if(time>old){observe(time-old);climate(time-old);}
+        }
+        if(f.Active)return;
+        passLeft=0;
+        if(f.Consumed||f.Dispersed){
+            broken=gone=true;
+            counts.Hit(f.Consumed?EventCounts.EAT:EventCounts.BREAK);
+            if(life<4){life=f.Consumed?8:7;died=time;counts.Hit(EventCounts.DEATH);counts.Hit(f.Consumed?EventCounts.BURN:EventCounts.TORN);recordDeath();}
+            if(!eco){eco=true;counts.Hit(EventCounts.ECO);}
+            note(state());return;
+        }
+        if(f.Recaptured){counts.Hit(EventCounts.JOIN);note("碎片重聚");}
+        if(f.LastFraction<.99){
+            counts.Hit(EventCounts.PART);
+            if(f.Core>.48)counts.Hit(EventCounts.REMNANT);
+            air*=f.LastFraction*f.LastFraction;
+            note("部分剥离 · 剩余 "+round(f.LastFraction*100)+"%");
+        }else{counts.Hit(EventCounts.SAFE);note("完整幸存");}
+        sample();
+    }
+    void recordDeath(){
+        book.Finish(serial,seed,(died-born)/Flight.DAY,LIFE[life]);
+        note("第 "+serial+" 号文明毁于"+LIFE[life]);
+    }
+    static boolean parse(String text,Flight f){
+        if(text==null)return false;
+        String[] values=text.trim().split("[,;\\s]+");if(values.length!=28)return false;
+        Flight t=new Flight();
+        try{
+            for(int i=0;i<28;i++){
+                int j=i/7,k=i%7;double v=Double.parseDouble(values[i]);
+                if(!(abs(v)<=500))return false;
+                if(k==0){
+                    if(v<.08||v>10)return false;
+                    t.M[j]=v*(j==3?Flight.EARTH:1);
+                }else if(k<4)t.P[3*j+k-1]=v/Flight.AU;
+                else t.V[3*j+k-4]=v*Flight.T/Flight.KM;
+            }
+        }catch(NumberFormatException e){return false;}
+        t.Init();
+        for(int i=0;i<3;i++)for(int j=i+1;j<4;j++)if(sqrt(t.Distance2(3*i,3*j))<=t.Radius[i]+t.Radius[j])return false;
+        System.arraycopy(t.M,0,f.M,0,4);System.arraycopy(t.P,0,f.P,0,12);System.arraycopy(t.V,0,f.V,0,12);return true;
+    }
+    String elements(){
+        StringBuilder s=new StringBuilder();
+        for(int i=0;i<4;i++){
+            if(i>0)s.append('\n');
+            s.append(m[i]/(i==3?Flight.EARTH:1));
+            for(int k=0;k<3;k++)s.append(" ").append(p[3*i+k]*Flight.AU);
+            for(int k=0;k<3;k++)s.append(" ").append(v[3*i+k]*Flight.KM/Flight.T);
+        }
+        return s.toString();
+    }
+    void observe(double dt){
+        double spin=2*PI*time/Flight.DAY+.42,ux=cos(.31)*cos(spin),uy=cos(.31)*sin(spin),uz=sin(.31);
+        double yy=uy*cos(.38)-uz*sin(.38),zz=uz*cos(.38)+uy*sin(.38);
+        double soft=0;
+        double a=0,b=0,c=0,d=0,e=0,f=0;
+        boolean wasTriple=triple,wasAligned=aligned;
+        int before=still,visibleMask=0;
+        flux=local=0;still=0;
+        int best=0;
+        for(int j=0;j<3;j++){
+            int i=3*j;
+            double x=p[i]-p[9],y=p[i+1]-p[10],z=p[i+2]-p[11];
+            double len=r[j]=max(1e-9,sqrt(x*x+y*y+z*z)),q=len*len+soft,force=m[j]/(q*sqrt(q));
+            grav[i]=force*x;grav[i+1]=force*y;grav[i+2]=force*z;
+            g[j]=force*len;if(g[j]>g[best])best=j;
+            double vx=v[i]-v[9],vy=v[i+1]-v[10],vz=v[i+2]-v[11];
+            double radial=(x*vx+y*vy+z*vz)/len,sq=vx*vx+vy*vy+vz*vz;
+            omega[j]=sqrt(max(0,sq-radial*radial))/len;
+            bind[j]=1-.5*sq*sqrt(q)/(m[j]+m[3]);
+            dir[i]=x/=len;dir[i+1]=y/=len;dir[i+2]=z/=len;
+            double sine=max(-1,min(1,x*ux+y*yy+z*zz));
+            alt[j]=asin(sine);span[j]=asin(min(1,this.f.Radius[j]/len));
+            int mask=1<<j;
+            boolean far=toDegrees(2*span[j])<((fly&mask)!=0?.155:.145);
+            if(far)fly|=mask;else fly&=~mask;
+            if(!far&&sine>0)visibleMask|=mask;
+            slow[j]=far&&radial<-.12&&omega[j]<.075?slow[j]+dt:0;
+            if(slow[j]>=.055)still|=mask;
+            double light=this.f.Lum[j]*pow(m[j],3.5)/(Flight.AU*Flight.AU*max(this.f.Radius[j]*this.f.Radius[j],len*len));
+            sunlight[i]=x*light;sunlight[i+1]=y*light;sunlight[i+2]=z*light;
+            flux+=light;local+=light*max(0,sine);
+            double t=m[j]/(len*len*len);
+            a+=t*(3*x*x-1);b+=t*(3*y*y-1);c+=t*(3*z*z-1);
+            d+=3*t*x*y;e+=3*t*x*z;f+=3*t*y*z;
+        }
+        double scale=sqrt((a*a+b*b+c*c+2*(d*d+e*e+f*f))/6);
+        double det=a*b*c+2*d*e*f-a*f*f-b*e*e-c*d*d;
+        tide=scale<1e-15?0:2*scale*cos(acos(max(-1,min(1,det/(2*scale*scale*scale))))/3)*pow(this.f.Radius[3],3)/m[3];
+        spread=0;triple=visibleMask==7;
+        for(int j=0;j<3;j++){
+            if(alt[j]<=span[j])triple=false;
+            for(int k=j+1;k<3;k++){
+                double dot=0;for(int l=0;l<3;l++)dot+=dir[3*j+l]*dir[3*k+l];
+                double sep=acos(max(-1,min(1,dot)));
+                spread=max(spread,toDegrees(sep));
+                if(sep<span[j]+span[k])triple=false;
+                if(sep+min(span[j],span[k])<=max(span[j],span[k])){
+                    int back=r[j]>r[k]?j:k;
+                    if(span[back]<=span[back==j?k:j])visibleMask&=~(1<<back);
+                }
+            }
+        }
+        aligned=spread<=(aligned?7:6);
+        visible=Integer.bitCount(visibleMask);
+        counts.Sky(visible,local,Integer.bitCount(fly));
+        if(triple&&!wasTriple&&time-tripleTime>Flight.DAY*.2){counts.Hit(EventCounts.TRIPLE);note("三日凌空");tripleTime=time;}
+        if(aligned&&!wasAligned&&time-alignTime>.01){counts.Hit(EventCounts.ALIGN);note("三日连珠");alignTime=time;}
+        if((still&~before)!=0)counts.Hit(EventCounts.STILL);
+        if(!tidalWarning&&tide>=.25){counts.Hit(EventCounts.TIDE);note("强潮汐预警");tidalWarning=true;}
+        if(tide<.15)tidalWarning=false;
+        double other=0,px=0,py=0,pz=0;
+        for(int j=0;j<3;j++)if(j!=best){
+            other+=g[j];int i=j*3,k=best*3;
+            double x=p[i]-p[k],y=p[i+1]-p[k+1],z=p[i+2]-p[k+2];
+            double q=x*x+y*y+z*z+soft,h=m[j]/(q*sqrt(q));
+            px+=grav[i]-x*h;py+=grav[i+1]-y*h;pz+=grav[i+2]-z*h;
+        }
+        double perturb=sqrt(px*px+py*py+pz*pz)/max(g[best],1e-12);
+        boolean candidate=bind[best]>.06&&perturb<.48&&g[best]>1.35*other;
+        if(host>=0){
+            boolean held=host==best&&bind[host]>0&&perturb<.8&&g[host]>.9*other;
+            lost=held?0:lost+dt;
+            if(lost>=.065){
+                counts.Hit(EventCounts.RELEASE);
+                if(stable)counts.Hit(EventCounts.CHAOS);
+                host=-1;stable=false;bound=travel=lost=0;
+            }else if(held){
+                bound+=dt;travel+=omega[host]*dt;
+                if(!stable&&bound>=.35&&travel>=PI&&candidate){stable=true;counts.Hit(EventCounts.STABLE);}
+            }
+        }
+        if(host>=0||!candidate){pending=-1;dwell=sweep=0;return;}
+        if(pending!=best){pending=best;dwell=sweep=0;}
+        dwell+=dt;sweep+=omega[best]*dt;
+        if(dwell>=.16&&sweep>=.87){
+            host=best;bound=dwell;travel=sweep;
+            counts.Hit(EventCounts.CAPTURE);
+            if(last>=0&&last!=host){transfers++;counts.Hit(EventCounts.TRANSFER);note("主星更替");}
+            last=host;pending=-1;dwell=sweep=0;
+        }
+    }
+    static double clamp(double v){return max(0,min(1,v));}
+    void climate(double dt){
+        double albedo=.30+.17*clamp((275-degree)/50),emiss=1-.39*air,heat=1361*(1-albedo);
+        double flow=(ground-degree)*(6+8*air),factor=5.670374419e-8*emiss;
+        degree=max(36,min(3500,degree+dt*(heat*flux*.25-factor*pow(degree,4))/1.85));
+        ground=max(36,min(3500,ground+dt*(heat*local-factor*pow(ground,4)-flow)/3.1));
+        double temp=temp(),surface=ground-273.15;
+        double[] s=sunlight;
+        grid.Orient(time,s[0],s[1],s[2],s[3],s[4],s[5],s[6],s[7],s[8]);
+        if(steps%4==0||f.Cloud!=null)grid.Step(f.Cloud!=null?dt:4*dt,degree,air);
+        double strip=max(0,tide-.14)*13+max(0,temp-215)*.003;
+        air=clamp(air*exp(-strip*dt)+(strip==0&&temp<85?.022*dt:0));
+        if(air<.32&&!thin){thin=true;counts.Hit(EventCounts.THIN);}
+        if(air>.55&&thin){thin=false;counts.Hit(EventCounts.AIR);}
+        sterile=grid.Habitable<.001&&(temp>110||temp< -110||air<.1)?sterile+dt:max(0,sterile-dt*.35);
+        if(!eco&&sterile>1.6){eco=true;counts.Hit(EventCounts.ECO);note("生态崩溃");}
+        boolean risk=temp< -12||temp>48||surface<=-68||surface>=108||tide>=.12||air<=.38||still!=0||(triple&&flux>1.48);
+        safe=risk?0:safe+dt;
+        if(eco&&safe>2.5&&grid.Habitable>.4){eco=false;counts.Hit(EventCounts.GREEN);note("生态恢复");}
+        if(life>=4){
+            if(!eco&&safe>.82&&time-died>.96&&air>.42){
+                serial++;note("文明重生");counts.Hit(EventCounts.REBIRTH);life=0;born=time;water=1;damage=progress=stress=relief=loss=0;shelter=false;
+            }
+            return;
+        }
+        stress=risk?stress+dt:0;relief=risk?0:relief+dt;
+        if(!shelter&&(stress>.045||tide>.2||still!=0)){shelter=true;counts.Hit(EventCounts.DRY);}
+        if(shelter&&relief>.19){shelter=false;counts.Hit(EventCounts.SOAK);}
+        double old=water;water=clamp(water+(shelter?-5.4:3.6)*dt);
+        if(old>0&&water==0)counts.Hit(EventCounts.SLEEP);
+        if(old<1&&water==1){soaks++;counts.Hit(EventCounts.AWAKE);}
+        life=shelter?(water>0?1:2):(water<1?3:0);
+        double hot=max(0,(temp-95)/115),cold=max(0,(-82-temp)/85),vac=max(0,(.26-air)*9);
+        double harm=(hot+cold+vac)*(.53+.94*water);
+        loss=harm>.03?loss+dt:0;damage=clamp(damage+dt*(harm*1.86-(harm<.03?.42:0)));
+        if(damage>=1&&loss>.055){
+            life=vac>=max(hot,cold)?6:cold>hot?4:5;died=time;water=safe=0;closeSeconds=0;
+            counts.Hit(EventCounts.DEATH);
+            recordDeath();counts.Hit(life==6?EventCounts.VACUUM:life==4?EventCounts.COLD:EventCounts.HOT);
+        }
+        if(life==0)progress+=dt*(stable?1:.45);
+    }
+    boolean hit(int n){
+        switch(n){
+            case 0:return triple;case 1:return aligned;case 2:return still!=0;
+            case 3:return transfers>0;case 4:return !stable&&counts.Current[EventCounts.STABLE]>0;
+            case 5:return soaks>0;case 6:return air<.32;case 7:return broken;
+            case 8:return life>=4;default:return serial>1;
+        }
+    }
+}

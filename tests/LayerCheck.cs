@@ -1,0 +1,101 @@
+﻿using System;
+using System.Drawing;
+using Trisolar;
+
+class LayerCheck {
+    static void Require(bool ok,string why){if(!ok)throw new Exception(why);}
+    [STAThread]static void Main(){
+        Surface.SetProcessDPIAware();
+        var o=new Options{Minimal=false,Mode=2,Halos=true,StarNames=true};
+        o.InitTails();o.SetAllLengths(0);
+        var now=DateTime.Now;
+        using(var s=new Surface(new Rectangle(0,0,960,540),o,false)){
+            s.AllowLayers=true;
+            var world=s.World;
+            var u=world.U;
+            s.Frame(now);
+            if(!s.Composed){
+                Require(s.LayerError!=null&&GL.glGetError()==0,"invalid fallback");
+                Console.WriteLine("Layer support unavailable. Tested GL fallback only. "+s.LayerError);return;
+            }
+            for(int k=0;k<65;k++){
+                world.Advance(1.0/60,false);
+                if(k==10)o.Twinkle=false;
+                if(k==20)o.BodyColors[2]=0x22ace0;
+                if(k==30)o.StarField=false;
+                if(k==40){o.StarField=true;o.Twinkle=true;}
+                if(k==50)o.SkyLight=77;
+                s.Frame(now);
+                Require(s.Composed&&s.LayerError==null,"lost composition");
+            }
+            int start=world.SkyLayer.BackgroundUpdates;
+            for(int i=0;i<180;i++){
+                world.Advance(1.0/60,false);
+                s.Frame(now.AddMilliseconds((i+1)*1000.0/60));
+            }
+            int updates=world.SkyLayer.BackgroundUpdates-start;
+            Require(updates>=7&&updates<=8&&s.Composed&&world.U==u,"background cadence changed");
+            Require(Layer.Damage(new RectangleF(5.5f,3.5f,30,20),1.25f,40,30)==Rectangle.FromLTRB(5,3,40,30),"fractional clip");
+            Require(s.retained.PartialUploads>0,"partial HUD uploads missing");
+            Console.WriteLine("Partial HUD uploads {0}",s.retained.PartialUploads);
+            o.Drift=100;start=world.SkyLayer.BackgroundUpdates;
+            for(int i=0;i<60;i++){
+                world.Advance(1.0/60,false);
+                s.Frame(now.AddMilliseconds(3000+i*1000.0/60));
+            }
+            Require(world.SkyLayer.BackgroundUpdates-start>10,"fast drift not adapted");
+            o.Drift=0;o.Twinkle=false;s.Frame(now.AddSeconds(4));
+            start=world.SkyLayer.BackgroundUpdates;
+            for(int i=0;i<60;i++){
+                world.Advance(1.0/60,false);
+                s.Frame(now.AddMilliseconds(4000+i*1000.0/60));
+            }
+            Require(world.SkyLayer.BackgroundUpdates==start,"stationary plate moved");
+            o.Drift=1;s.Frame(now.AddSeconds(5));
+            start=world.SkyLayer.BackgroundUpdates;
+            for(int i=1;i<=60;i++){
+                world.Advance(1.0/60,false);
+                s.Frame(now.AddMilliseconds(5000+i*1000.0/60));
+            }
+            Require(world.SkyLayer.BackgroundUpdates==start,"subpixel drift repainted without twinkling");
+            o.Drift=22;o.Twinkle=true;s.Frame(now.AddSeconds(6));
+            Require(world.SkyLayer.BackgroundUpdates==start+1,"background controls stale");
+            Console.WriteLine("Background updates {0}/180 with foreground running. Fast, static and re-enable OK",updates);
+            var time=u.Time;
+            using(var b=s.PreviewFrame(now))Require(b.Width>0&&s.Composed,"thumbnail detached layers");
+            using(var b=s.Capture(now))Require(b.Width==960&&s.Composed,"capture detached layers");
+            o.FullRedraw=true;s.Frame(now);Require(!s.Composed&&s.retained==null,"manual switch");
+            o.FullRedraw=false;s.Frame(now);Require(s.Composed,"re-enable");
+            o.SetAllLengths(1);s.Frame(now);Require(!s.Composed,"trails");
+            o.SetAllLengths(0);s.Frame(now);Require(s.Composed,"back from tails");
+            s.SetResolution(800);s.Frame(now);Require(!s.Composed,"scaled frame");
+            s.SetResolution(0);s.Frame(now);Require(s.Composed,"native frame");
+            Require(world.U==u&&u.Time==time&&s.LayerError==null&&GL.glGetError()==0,"switching altered simulation or failed");
+            using(var test=new Surface(new Rectangle(0,0,140,90),o,false))
+            using(var comp=new Composition(test.Handle))
+            using(var bitmap=new Bitmap(120,64)){
+                var dirty=new Rectangle(11,8,23,10);
+                object token=new object();
+                foreach(int version in new[]{1,2,2,4,5}){
+                    comp.Start();
+                    comp.Image(version==5?bitmap:token,version,bitmap,0,0,1,1,dirty);
+                    comp.Finish();
+                }
+                Require(comp.PartialUploads==1&&comp.UploadedPixels==120*64*3+230,"stale slot or duplicate upload");
+                var cover=new Rectangle(-20,-20,180,120);
+                comp.Start(cover);comp.Image(bitmap,5,bitmap,8,6,1,1,dirty);comp.Finish();
+                Require(!comp.Submitted,"occluded motion reached DWM");
+                comp.Start();comp.Image(bitmap,5,bitmap,8,6,1,1,dirty);comp.Finish();
+                Require(comp.Submitted,"uncovered motion missing");
+                comp.Start(cover);comp.Image(bitmap,5,bitmap,55,6,1,1,dirty);comp.Finish();
+                Require(comp.Submitted,"partially visible edge lost");
+                comp.Start(cover);comp.Image(bitmap,5,bitmap,8,6,1,1,dirty);comp.Finish();
+                Require(comp.Submitted,"visible previous position left behind");
+                comp.Start();comp.Image(bitmap,5,bitmap,8,6,1,1,dirty);comp.Finish();
+                Require(!comp.Submitted,"duplicate commit");
+                Console.WriteLine("Obscured, stationary and re-exposed transforms OK");
+            }
+            Console.WriteLine("Layered desktop, capture, preview, orbit preservation and fallback transitions OK");
+        }
+    }
+}

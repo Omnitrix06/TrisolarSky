@@ -1,0 +1,456 @@
+﻿using System;
+using System.Drawing;
+using System.Collections.Generic;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Globalization;
+
+namespace Trisolar
+{
+    sealed class Layer:IDisposable
+    {
+        Bitmap canvas;
+        uint tex;
+        int revision,uploaded;
+        float scale;
+        readonly int W,H;
+        public Layer(float w,float h,float s)
+        {
+            W=(int)Math.Ceiling(w*s);H=(int)Math.Ceiling(h*s);scale=s;
+        }
+        // Round outward and keep a pixel for the antialiased edge. An empty
+        // rectangle requests a full upload on a new or repurposed surface.
+        internal static Rectangle Damage(RectangleF area,float zoom,int width,int height){
+            if(area.IsEmpty)return Rectangle.Empty;
+            return Rectangle.Intersect(new Rectangle(0,0,width,height),Rectangle.FromLTRB(
+                (int)Math.Floor(area.Left*zoom)-1,(int)Math.Floor(area.Top*zoom)-1,
+                (int)Math.Ceiling(area.Right*zoom)+1,(int)Math.Ceiling(area.Bottom*zoom)+1));
+        }
+        Rectangle damage;
+        public void Redraw(Action<Graphics> fn){Paint(fn,RectangleF.Empty);}
+        public void Paint(Action<Graphics> fn,RectangleF region)
+        {
+            if(canvas==null)canvas=new Bitmap(W,H,PixelFormat.Format32bppPArgb);
+            using(Graphics g=Graphics.FromImage(canvas)){
+                g.ScaleTransform(scale,scale);
+                if(region.IsEmpty)g.Clear(Color.Transparent);
+                else{
+                    g.SetClip(region);
+                    g.CompositingMode=CompositingMode.SourceCopy;
+                    g.FillRectangle(Brushes.Transparent,region);
+                    g.CompositingMode=CompositingMode.SourceOver;
+                }
+                g.TextRenderingHint=TextRenderingHint.AntiAlias;
+                g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+                fn(g);
+            }
+            damage=Damage(region,scale,W,H);
+            revision++;
+        }
+        float[] tiles;
+        int used;
+        // Keep one reusable mesh per layer. Rebuild only when the label changes.
+        unsafe void BuildTiles(){
+            int step=Math.Max(14,(int)(24*scale));
+            if(tiles==null)tiles=new float[((W+step-1)/step)*((H+step-1)/step)*16];
+            used=0;
+            var data=canvas.LockBits(new Rectangle(0,0,W,H),ImageLockMode.ReadOnly,canvas.PixelFormat);
+            try{
+                for(int y=0;y<H;y+=step)for(int x=0;x<W;x+=step){
+                    int b=Math.Min(H,y+step),r=Math.Min(W,x+step);
+                    bool found=false;
+                    for(int j=Math.Max(y-1,0);j<Math.Min(H,b+1)&&!found;j++){
+                        int* row=(int*)((byte*)data.Scan0+data.Stride*j);
+                        for(int i=Math.Max(x-1,0);i<Math.Min(W,r+1);i++)if(row[i]!=0){found=true;break;}
+                    }
+                    if(found)for(int k=0;k<4;k++){
+                        float px=k==0||k==3?x:r,py=k<2?y:b;
+                        tiles[used++]=px;tiles[used++]=py;tiles[used++]=px/W;tiles[used++]=py/H;
+                    }
+                }
+            }finally{canvas.UnlockBits(data);}
+        }
+        public void At(float x,float y,float alpha=1,float zoom=1)
+        {
+            if(canvas==null||alpha<=0)return;
+            x=(float)Math.Round(x-W*.5f*zoom);y=(float)Math.Round(y-H*.5f*zoom);
+            if(Composition.Current!=null){
+                Composition.Current.Image(this,revision,canvas,x,y,zoom,alpha,damage);return;
+            }
+            if(uploaded!=revision){
+                tex=GL.Upload(canvas,tex);uploaded=revision;
+                if(W*H>=12000)BuildTiles();
+            }
+            GL.Over();GL.Bind(tex);GL.Tint(alpha,alpha,alpha,alpha);
+            if(tiles==null)GL.Box(x,y,W*zoom,H*zoom);else GL.Tiles(x,y,zoom,tiles,used/4);
+        }
+        public void Dispose(){if(canvas!=null)canvas.Dispose();GL.Free(ref tex);}
+    }
+    sealed class Hud:IDisposable
+    {
+        readonly int w,h;
+        float scale;
+        Layer clock,summary,orbit,status,velocity,graph,marker,signal;
+        Layer[] names=new Layer[3];
+        string lastSummary,lastSignal,lastStatus,lastTemperature;
+        bool velocityReady;
+        readonly Dictionary<KeyValuePair<string,float>,Font> fonts=new Dictionary<KeyValuePair<string,float>,Font>();
+        long lastMinute=-1;
+        double last=-50,nextSignal;
+        // Coalesce slow, cosmetic changes into a single desktop invalidation.
+        internal static long DataTick(long ticks){return ticks/(TimeSpan.TicksPerMillisecond*400);}
+        long dataTick=-1;
+        static readonly Color Ice=Color.FromArgb(219,236,255), White=Color.FromArgb(244,247,255), Muted=Color.FromArgb(167,193,216);
+        readonly Color[] Hues=new Color[3];
+        Color planetInk=Color.FromArgb(152,212,255);
+        public void SetColor(int i,Options o){
+            if(i==3){planetInk=o.LabelColor(i,Color.FromArgb(152,212,255));planetReady=false;}
+            else{
+                Hues[i]=o.LabelColor(i,original[i]);velocityReady=false;
+                if(names[i]!=null){names[i].Dispose();names[i]=null;}
+                last=-50;
+            }
+        }
+        static readonly Color[] original={Color.FromArgb(255,238,213),Color.FromArgb(255,149,119),Color.FromArgb(255,203,121)};
+        public Hud(int width,int height,float s)
+        {
+            w=width;h=height;scale=s;
+            clock=new Layer(460,176,s); summary=new Layer(460,68,s);
+            orbit=new Layer(760,760,s);status=new Layer(338,134,s);
+            signal=new Layer(680,78,s);
+            velocity=new Layer(240,134,s); graph=new Layer(388,70,s);marker=new Layer(246,110,s);
+        }
+        public void Names(V[] pos,float alpha){
+            for(int j=0;j<3;j++)if(names[j]==null){
+                names[j]=new Layer(36,36,scale);
+                names[j].Redraw(g=>Label(g,"αβγ"[j].ToString(),18,17,21,"Segoe UI",Hues[j],230));
+            }
+            for(int j=0;j<3;j++)names[j].At((float)pos[j].X+scale*22,(float)pos[j].Y-scale*22,alpha);
+        }
+        void Label(Graphics g,string txt,float x,float y,float size,string font,Color color,int opacity,StringAlignment align=StringAlignment.Center)
+        {
+            var key=new KeyValuePair<string,float>(font,size);
+            Font f;
+            if(!fonts.TryGetValue(key,out f))fonts.Add(key,f=new Font(font,size,FontStyle.Regular,GraphicsUnit.Pixel));
+            using(SolidBrush ink=new SolidBrush(Color.FromArgb(opacity,color)))
+            using(StringFormat fmt=StringFormat.GenericTypographic){
+                fmt.Alignment=align;fmt.LineAlignment=StringAlignment.Center;
+                g.DrawString(txt,f,ink,new PointF(x,y),fmt);
+            }
+        }
+        void Graticule(Graphics g)
+        {
+            g.TranslateTransform(380,380);
+            using(Pen line=new Pen(Color.FromArgb(31,Muted),1)){
+                g.DrawArc(line,-354,-354,708,708,210,27);g.DrawArc(line,-354,-354,708,708,303,27);
+                g.DrawArc(line,-354,-354,708,708,-26,232);
+                line.Color=Color.FromArgb(45,Muted);
+                for(int i=0;i<120;i++){
+                    if((i>=10&&i<20)|| (i>40&&i<=110))g.DrawLine(line,0,-354,0,i%10==0?-344:i%5==0?-348:-352);
+                    g.RotateTransform(3);
+                }
+                g.DrawEllipse(line,-74,-74,148,148);
+                line.Color=Color.FromArgb(49,Ice);g.DrawLine(line,-102,0,102,0);
+                g.DrawLine(line,0,-6,0,6);g.DrawEllipse(line,-2,-2,4,4);
+                line.Color=Color.FromArgb(23,Muted);
+                g.DrawEllipse(line,-74,-17,148,34);
+            }
+        }
+        void Clock(DateTime now,Options o)
+        {
+            long key=now.Ticks/TimeSpan.TicksPerMinute;
+            if(key==lastMinute)return;
+            lastMinute=key;
+            string t=now.ToString("HH:mm",CultureInfo.InvariantCulture);
+            string day=o.English?now.ToString("dddd",CultureInfo.InvariantCulture):"星期"+"日一二三四五六"[(int)now.DayOfWeek];
+            clock.Redraw(g=>{
+                if(!o.Place.Stacked){
+                    if(o.Clock)Label(g,t,230,55,87,"Segoe UI Light",White,216);
+                    if(o.Date)Label(g,now.ToString("yyyy   /   MM   /   dd",CultureInfo.InvariantCulture)+"      "+day,230,o.Clock?123:55,18,"Microsoft YaHei UI",Ice,187);
+                    return;
+                }
+                if(o.Clock)Label(g,t,230,44,69,"Segoe UI Light",White,173);
+                if(o.Date){
+                    Label(g,day,230,o.Clock?106:44,25,"Microsoft YaHei UI Light",Ice,184);
+                    Label(g,now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),230,o.Clock?144:82,22,"Segoe UI",Ice,226);
+                }
+            });
+        }
+        void Summary(Universe u,Options o)
+        {
+            string line=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
+            string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):(o.English?"Survived "+Math.Floor(u.Days)+" days":"已延续 "+(u.Days<365?Math.Floor(u.Days)+" 日":(u.Days/365.25).ToString("F2")+" 年"));
+            if(lastSummary==line+detail)return;
+            lastSummary=line+detail;
+            summary.Redraw(g=>{
+                if(!o.Place.Stacked){
+                    Label(g,(o.English?"CIV ":"第 ")+u.Civilization.ToString("D2")+(o.English?"":" 号文明")+"     ·     "+detail,230,34,16,"Microsoft YaHei UI",Muted,188);
+                    return;
+                }
+                Label(g,line,230,16,19,"Microsoft YaHei UI",Muted,155);
+                Label(g,detail,230,48,18,"Microsoft YaHei UI",Muted,123);
+            });
+        }
+        void Signal(Universe u,int example,bool close,Options opt)
+        {
+            bool burst=u.Time-u.LastSkyTime<.75;
+            string title=u.SkyText;
+            string detail=burst?u.LastSky:u.Time-u.LastRecordTime<.68?u.LastRecord:"";
+            if(u.Aligned)detail="最大夹角  "+u.Spread.ToString("0.0")+"°";
+            else if(u.Triple)detail="高度角     α "+u.Altitude[0].ToString("0.0")+"°     β "+u.Altitude[1].ToString("0.0")+"°     γ "+u.Altitude[2].ToString("0.0")+"°";
+            else if(u.StillMask!=0)detail="远方恒星视方向近似不变，距离正在缩短";
+            if(close){
+                title="文明终结    /    "+u.DeathCause;
+                detail="第 "+u.Civilization+" 号文明    ·    延续 "+u.AgeText+"    ·    "+u.Level+"阶段";
+
+            }
+            if(opt.English){
+                title=close?"Civilization lost · "+Terms.Text(u.DeathCause):Terms.Text(u.SkyText);
+                detail="Year "+u.Years.ToString("F3")+"     /     "+u.Temperature.ToString("F1")+" °C     /     "+u.SolarFlux.ToString("G4")+" S⊕";
+            }
+            if(u.F.Cloud!=null){
+                title=(opt.English?Terms.Text(u.Status):u.Status)+(u.F.Consumed?"":opt.English?"   /   Column density":"   /   投影面密度");
+                detail=u.F.Consumed?(opt.English?"Planet centre crossed the stellar surface":"行星质心已进入恒星表面"):
+                    (opt.English?"Largest bound group  ":"最大束缚团  ")+u.F.Cloud.Bound.ToString("P1")+(opt.English?"    ·    Span  ":"    ·    最远距离  ")+u.F.Cloud.Span.ToString("F1")+" R";
+            }
+            if(example==7&&u.F.Cloud==null&&u.Counts.Current[EventCounts.PASS]>0){
+                title=u.F.LastFraction<.99?"部分剥离":"完整幸存";
+                if(opt.English)title=Terms.Text(title);
+                detail=(opt.English?"Bound mass  ":"主体保留质量  ")+u.F.LastFraction.ToString("P1");
+            }
+            if(example>=0&&opt.English)title="Preview   /   "+title;
+            else if(example>=0&&(close||example==7))title="演示  /  "+title;
+            else if(example>=0){
+                string name=ExampleOrbit.All[example].Title;
+                title="演示  /  "+(title.StartsWith(name)||u.Shattered?title:name+"     ·     "+title);
+            }
+            if(lastSignal==title+detail)return;
+            lastSignal=title+detail;
+            signal.Redraw(g=>{
+                var color=u.Shattered||u.Tide>.25||u.StillMask!=0?Color.FromArgb(255,167,116):
+                    u.Aligned||u.Triple?Color.FromArgb(255,216,150):Ice;
+                Label(g,title,340,18,close?23:18,"Microsoft YaHei UI",color,close?245:217);
+                Label(g,detail,340,close?55:49,close?17:15,"Microsoft YaHei UI",Muted,close?224:192);
+            });
+        }
+        readonly PointF[] graphPoints=new PointF[187];
+        void Stats(Universe u,Options o)
+        {
+            string temperature=!o.Weather?"":u.Shattered?"—":u.Temperature.ToString("0.0",CultureInfo.InvariantCulture)+" °C";
+            string key=(o.Stats?u.Era+"|"+u.HostText:"")+"|"+(o.People?u.State:"")+"|"+o.Weather+"|"+o.English;
+            if((o.Stats||o.People||o.Weather)&&lastStatus!=key){
+                lastStatus=key;lastTemperature=temperature;
+                Status(u,o,temperature);
+            }else if(o.Weather&&lastTemperature!=temperature){
+                lastTemperature=temperature;
+                float y=(o.Stats?72:30)+(o.People?36:0)-1;
+                status.Paint(g=>Label(g,temperature,145,y,19,"Segoe UI",Ice,216,StringAlignment.Near),
+                    new RectangleF(139,y-15,199,30));
+            }
+            if(o.SpeedBars)velocity.Paint(g=>{
+                for(int j=0;j<3;j++){
+                    float y=29+39*j;
+                    float span=154*(float)Math.Min(1,u.Speed[j].Length/2.45);
+                    using(Pen pen=new Pen(Color.FromArgb(60,Muted),1.2f)){
+                        g.DrawLine(pen,31,y,185,y);
+                        pen.Color=Color.FromArgb(182,Hues[j]);pen.Width=3;g.DrawLine(pen,31,y,31+span,y);
+                    }
+                    if(!velocityReady)Label(g,"αβγ"[j].ToString(),214,y-2,24,"Segoe UI",Hues[j],215);
+                }
+                velocityReady=true;
+            },velocityReady?new RectangleF(25,20,170,100):RectangleF.Empty);
+            if(o.SpeedGraph)graph.Redraw(g=>{
+                using(Pen pen=new Pen(Color.FromArgb(88,Muted),1)){
+                    g.DrawLine(pen,8,35,380,35);g.DrawLine(pen,8,22,8,48);g.DrawLine(pen,380,22,380,48);
+                    for(int i=1;i<20;i++)g.DrawLine(pen,8+18.6f*i,33,8+18.6f*i,37);
+                    PointF[] path=graphPoints;
+                    int recent=Math.Min(990,u.Count);
+                    for(int j=0;j<3;j++){
+                        for(int i=0;i<=186;i++){
+                            int a=(u.Head+Universe.Capacity-recent+(recent-1)*i/186)%Universe.Capacity;
+                            int b=(a+1)%Universe.Capacity; if(i==186){b=a;a=(a+Universe.Capacity-1)%Universe.Capacity;}
+                            double speed=recent<2?u.Speed[j].Length:(u.Track[j,b]-u.Track[j,a]).Length/(8*Universe.Dt);
+                            path[i]=new PointF(8+2*i,(float)(35-26*Math.Tanh((speed-.84)*1.38)));
+                        }
+                        pen.Color=Color.FromArgb(117,Hues[j]);g.DrawLines(pen,path);
+                    }
+                }
+            });
+        }
+        void Status(Universe u,Options o,string temperature){
+            status.Redraw(g=>{
+                if(o.Stats){
+                Color hue=u.Stable&&!u.Shattered?Color.FromArgb(169,224,255):Color.FromArgb(255,182,132);
+                using(Pen pen=new Pen(Color.FromArgb(185,hue),1.3f)){
+                    g.DrawEllipse(pen,48,23,13,13);
+                    if(!u.Stable||u.Shattered)g.DrawLine(pen,47,37,63,21);
+                    else using(SolidBrush dot=new SolidBrush(hue))g.FillEllipse(dot,52,27,5,5);
+                }
+                Label(g,o.English?Terms.Text(u.Era):u.Era,77,28,o.English?19:25,"Microsoft YaHei UI",hue,230,StringAlignment.Near);
+                if(!u.Shattered)Label(g,o.English?Terms.Text(u.HostText):u.HostText,172,30,15,"Microsoft YaHei UI",hue,181,StringAlignment.Near);
+                }
+                float y=o.Stats?72:30;
+                if(o.People){
+                    Label(g,o.English?"Civilization":"文明状态",48,y,16,"Microsoft YaHei UI",Muted,168,StringAlignment.Near);
+                    Label(g,o.English?Terms.Text(u.State):u.State,145,y,16,"Microsoft YaHei UI",Ice,202,StringAlignment.Near);y+=36;
+                }
+                if(o.Weather){
+                    Label(g,o.English?"Mean temp":"全球均温",48,y,16,"Microsoft YaHei UI",Muted,168,StringAlignment.Near);
+                    Label(g,temperature,145,y-1,19,"Segoe UI",Ice,216,StringAlignment.Near);
+                }
+            });
+        }
+        void Planet()
+        {
+            marker.Redraw(g=>{
+                using(Pen pen=new Pen(Color.FromArgb(110,planetInk),1)){
+                    g.DrawEllipse(pen,101,33,44,44);g.DrawLine(pen,139,39,158,20);g.DrawLine(pen,158,20,200,20);
+                }
+                Label(g,"行 星",159,10,12,"Microsoft YaHei UI",Ice,171,StringAlignment.Near);
+            });
+        }
+        Layer notice,quick;
+        string lastNotice,quickStamp;
+        // The clock and the temporary menu share drawing and hit-test geometry.
+        const int QuickW=640,QuickH=108;
+        static readonly int[] Actions={4,5,11,8,10,2,3,6,7,9};
+        static readonly string[] Items={"简约","暂停","倍速","星球尾迹","设置","文明排行","文明日志","演算参数","现象统计","观测台"};
+        static readonly string[] EnglishItems={"Minimal","Pause","Rate","Trails","Settings","Rank","Log","Orbit Lab","Events","Sky"};
+        float Px(Options o,int part){return w*o.Pos(part,true)*.001f;}
+        float Py(Options o,int part){return h*o.Pos(part,false)*.001f;}
+        float MenuY(Options o){
+            float y=Py(o,1),s=scale*o.ClockSize*.01f;
+            return y+(o.Date?(o.Place.Stacked?146:105):82)*s+54*scale<h-60*scale?
+                y+(o.Date?(o.Place.Stacked?146:105):82)*s+54*scale:y-54*s-64*scale;
+        }
+        float MenuX(Options o){return Math.Max(328*scale,Math.Min(w-328*scale,Px(o,1)));}
+        public int QuickHit(double nx,double ny,Options o,int page){
+            double x=nx*w,y=ny*h,z=scale*o.ClockSize*.01;
+            if(o.Clock&&!o.Clean&&Math.Abs(x-Px(o,1))<=(o.Place.Stacked?94:116)*z&&Math.Abs(y-Py(o,1))<=(o.Place.Stacked?37:45)*z)return 1;
+            if(page!=1)return 0;
+            int col=(int)Math.Floor(((x-MenuX(o))/scale+310)/124);
+            int row=(int)Math.Floor(((y-MenuY(o))/scale+44)/44);
+            return col>=0&&col<5&&row>=0&&row<2?Actions[row*5+col]:0;
+        }
+        void QuickMenu(Universe u,Options o,int page,bool paused,float alpha){
+            if(page==0){
+                if(quick!=null){quick.Dispose();quick=null;quickStamp=null;}
+                return;
+            }
+            bool en=o.English;
+            var bk=u.Book;
+            string key=page+"|"+en+"|"+o.Minimal+"|"+paused+"|"+o.Speed+"|"+(page==1?"":bk.Used+"|"+bk.Notes[0]);
+            if(quick==null||key!=quickStamp){
+                if(quick==null)quick=new Layer(QuickW,QuickH+66,scale);
+                quickStamp=key;
+                quick.Redraw(g=>{
+                    const string f="Microsoft YaHei UI";
+                    if(page==1){
+                        using(var brush=new SolidBrush(Color.FromArgb(205,8,15,26)))
+                        using(var pen=new Pen(Color.FromArgb(63,Muted),1)){
+                            g.FillRectangle(brush,2,34,636,106);
+                            g.DrawLine(pen,14,87,626,87);
+                            for(int i=1;i<5;i++)g.DrawLine(pen,10+124*i,47,10+124*i,127);
+                        }
+                        for(int i=0;i<10;i++){
+                            string label=(en?EnglishItems:Items)[i];
+                            if(i==0&&o.Minimal)label=en?"Observe":"观测";
+                            if(i==1&&paused)label=en?"Resume":"继续";
+                            if(i==2)label=o.Speed+" ×";
+                            Label(g,label,72+i%5*124,65+i/5*44,17,f,i==0||i==2?Color.FromArgb(152,224,249):Ice,235);
+                        }
+                    }else{
+                        bool rank=page==2;
+                        Label(g,rank?(en?"CIVILIZATION  /  LIFESPAN":"文明排行    /    生存日数"):(en?"CIVILIZATION  /  LOG":"文明日志    /    近期记录"),320,15,16,f,Ice,208);
+                        int n=Math.Min(5,rank?bk.Used:bk.Events);
+                        if(n==0)Label(g,rank?(en?"Waiting for the first completed civilization":"首个文明终结后，按生存日数入榜"):(en?"No events yet":"暂无记录"),320,48,16,f,Muted,184);
+                        for(int i=0;i<n;i++){
+                            string t=rank?(i+1).ToString("D2")+"       #"+bk.Number[i]+"       "+bk.Days[i].ToString("F1")+" d       "+(en?Terms.Text(bk.End[i]):bk.End[i]):(en?TranslateNote(bk.Notes[i]):bk.Notes[i]);
+                            Label(g,t,320,46+i*27,16,f,i==0?White:Ice,226-i*30);
+                        }
+                    }
+                });
+            }
+            float y=Py(o,1);
+            quick.At(MenuX(o),page==1?MenuY(o):y>=226*scale?94*scale:Math.Min(h-94*scale,MenuY(o)+45*scale),alpha);
+        }
+        void RestartNotice(Universe u,Options o,int demo){
+            if(!u.Escape||!o.Manual||demo>=0)return;
+            string alert=o.English?"Click to restart":"点此重启星系";
+            if(notice==null)notice=new Layer(420,52,scale);
+            if(lastNotice!=alert){
+                lastNotice=alert;
+                notice.Redraw(g=>{
+                    using(var brush=new SolidBrush(Color.FromArgb(205,14,29,44)))g.FillRectangle(brush,15,3,390,46);
+                    Label(g,alert,210,26,20,"Microsoft YaHei UI",Ice,230);
+                });
+            }
+            notice.At(w*.5f,h*.5f);
+        }
+        static string TranslateNote(string note){
+            string s=Terms.Text(note).Replace(" 年"," y").Replace(" 日"," d").Replace("第 ","#").Replace(" 号文明","").Replace("毁于"," lost to ");
+            int end=0;
+            while(end<s.Length&&(s[end]<0x4e00||s[end]>0x9fff))end++;
+            if(end<5)return "Orbital update";
+            return s.Substring(0,Math.Min(end,46));
+        }
+        bool gridReady,planetReady;
+        public void Grid(float x,float y,float alpha,float zoom){if(!gridReady){orbit.Redraw(Graticule);gridReady=true;}orbit.At(x,y,alpha,zoom);}
+        public void Draw(Universe u,Options o,DateTime now,float px,float py,float opacity,float clearance,int example,bool close,int page,bool paused)
+        {
+            bool demo=example>=0||close;
+            RestartNotice(u,o,example);
+            QuickMenu(u,o,page,paused,1);
+            if(o.Clean)return;
+            float info=o.InfoSize*.01f;
+            float strength=o.InfoOpacity*.01f,z=o.ClockSize*.01f;
+            opacity*=strength;
+            float center=Px(o,1),y=Py(o,1);
+            if(o.Clock||o.Date){
+                Clock(now,o);
+                clock.At(center,y+(o.Place.Stacked?44:33)*scale*z,strength,z);
+            }
+            if(page==1||(page>1&&y<226*scale))return;
+            float next=y+scale*z*(o.Clock?(o.Date?(o.Place.Stacked?148:104):60):o.Date?77:0);
+            // Keep fast feedback in close-ups and for the preview/GL path.
+            long tick=Composition.Current!=null&&!demo?DataTick(now.Ticks):
+                now.Ticks/(TimeSpan.TicksPerMillisecond*220);
+            bool update=tick!=dataTick||last<0||u.Time<last;
+            dataTick=tick;
+            if(o.Chronicle&&!(close&&o.SkyEvents)){
+                if(update||lastSummary==null)Summary(u,o);
+                summary.At(demo?center:Px(o,2),demo?next+34*scale:Py(o,2),opacity,o.Magnify(2)*.01f);
+            }
+            if(o.Minimal&&(!demo||(u.F.Cloud!=null&&!close))){last=u.Time;return;}
+            if(o.SkyEvents){
+                if(lastSignal==null||u.Time<last||(update&&(example>=0||u.F.Cloud!=null||close||u.Time>=nextSignal))){
+                    Signal(u,example,close,o);nextSignal=u.Time+.38*Universe.Rate*o.Speed;
+                }
+                signal.At(demo?center:Px(o,3),demo?next+(close?27:o.Chronicle?100:35)*scale:Py(o,3),opacity,o.Magnify(3)*.01f);
+            }
+            if(o.Minimal&&close){last=u.Time;return;}
+            if(last<0||last>u.Time||(update&&last!=u.Time))
+            {
+                if(o.Bottom)Stats(u,o);
+                last=u.Time;
+            }
+            if(o.Bottom)
+            {
+                if(o.Stats||o.People||o.Weather)status.At(Px(o,4),Py(o,4),opacity,info*o.Magnify(4)*.01f);
+                if(o.SpeedBars)velocity.At(Px(o,5),Py(o,5),opacity,info*o.Magnify(5)*.01f);
+                if(o.SpeedGraph)graph.At(Px(o,6),Py(o,6),opacity,info*o.Magnify(6)*.01f);
+            }
+            if(o.Planet&&o.Marker&&!u.Shattered&&clearance>0){if(!planetReady){Planet();planetReady=true;}marker.At(px,py,opacity*clearance);}
+        }
+        public void NewOrbit(){quickStamp=null;last=-50;lastStatus=lastSummary=lastSignal=null;}
+        public void Invalidate(){NewOrbit();lastMinute=-1;}
+        public void Dispose(){
+            if(quick!=null)quick.Dispose();if(notice!=null)notice.Dispose();
+            foreach(var f in fonts.Values)f.Dispose();
+            fonts.Clear();
+            foreach(var n in names)if(n!=null)n.Dispose();
+            foreach(Layer l in new Layer[]{clock,summary,orbit,status,velocity,graph,marker,signal})l.Dispose();
+        }
+    }
+}

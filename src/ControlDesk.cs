@@ -1,0 +1,304 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using System.Collections.Generic;
+
+namespace Trisolar
+{
+    sealed partial class Wallpaper
+    {
+        sealed partial class ControlDesk:Form
+        {
+            static readonly Color Night=Color.FromArgb(12,18,29),Ink=Color.FromArgb(232,240,251),
+                Soft=Color.FromArgb(162,182,205),Accent=Color.FromArgb(110,213,235),Dark=Color.FromArgb(21,32,48),
+                Tile=Color.FromArgb(31,46,66),Chosen=Color.FromArgb(29,77,100),Line=Color.FromArgb(43,60,80);
+            sealed class Switch:CheckBox
+            {
+                public Switch(){
+                    FlatStyle=FlatStyle.Flat;Cursor=Cursors.Hand;
+                    SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
+                }
+                protected override void OnPaint(PaintEventArgs e){
+                    var g=e.Graphics;
+                    // Owner-drawn CheckBox can reuse a buffer containing a previous control.
+                    g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
+                    float k=Height/36f,cy=Height/2f;
+                    using(var p=new Pen(Checked?Color.FromArgb(49,144,171):Color.FromArgb(63,78,97),16*k)){
+                        p.StartCap=p.EndCap=LineCap.Round;
+                        g.DrawLine(p,Width-34*k,cy,Width-19*k,cy);
+                    }
+                    float center=Width-(Checked?19:34)*k;
+                    using(var brush=new SolidBrush(Checked?Color.White:Soft))g.FillEllipse(brush,center-5.5f*k,cy-5.5f*k,11*k,11*k);
+                    TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(10*k),0,(int)(Width-55*k),Height),Checked?Ink:Soft,
+                        TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+                    if(Focused)ControlPaint.DrawFocusRectangle(g,new Rectangle(2,2,Width-4,Height-4),Accent,BackColor);
+                }
+            }
+            readonly Wallpaper app;
+            readonly Options opt;
+            readonly float scale;
+            readonly Font body,caption,title;
+            readonly PictureBox picture;
+            readonly Label state,details,skyStatus;
+            readonly Button pause,tour;
+            readonly Panel[] pages=new Panel[5];
+            readonly Button[] tabs=new Button[5];
+            readonly List<Action> updates=new List<Action>();
+            readonly List<Bitmap> images=new List<Bitmap>();
+            bool syncing;
+            internal int Selected;
+            string Local(string s){return opt.English?Terms.UI(s):s;}
+            int S(int n){return (int)Math.Round(n*scale);}
+            Rectangle R(int x,int y,int w,int h){return new Rectangle(S(x),S(y),S(w),S(h));}
+            Label Txt(Control box,string label,int x,int y,int w,int h,Color color,Font font=null,bool right=false){
+                var l=new Label{Text=Local(label),Font=font??body,ForeColor=color,Bounds=R(x,y,w,h),TextAlign=right?ContentAlignment.MiddleRight:ContentAlignment.MiddleLeft,UseMnemonic=false,AutoEllipsis=true};
+                box.Controls.Add(l);return l;
+            }
+            Button Btn(Control box,string text,int x,int y,int w,int h,Action run){
+                var b=new Button{Text=Local(text),AccessibleName=text,FlatStyle=FlatStyle.Flat,BackColor=Tile,Cursor=Cursors.Hand,Bounds=R(x,y,w,h),UseMnemonic=false,TabStop=true};
+                b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(44,78,103);
+                b.Click+=delegate{run();Sync();};
+                box.Controls.Add(b);return b;
+            }
+            void AccentButton(Button b,bool selected){
+                b.BackColor=selected?Chosen:Tile;b.ForeColor=selected?Accent:Ink;
+                b.FlatAppearance.BorderColor=selected?Accent:Tile;b.FlatAppearance.BorderSize=selected?1:0;
+            }
+            void Changed(){
+                app.DeskChanged();Sync();
+            }
+            void Toggle(Control box,string label,int x,int y,Func<bool> get,Action<bool> set,bool info=false){
+                var sw=new Switch{Text=Local(label),AccessibleName=label,BackColor=Dark,Bounds=R(x,y,198,36)};
+                box.Controls.Add(sw);
+                sw.CheckedChanged+=delegate{
+                    if(syncing)return;
+                    if(info){opt.Clean=false;if(label!="时钟"&&label!="日期与星期"&&label!="文明纪年")opt.Minimal=false;}
+                    set(sw.Checked);Changed();
+                };
+                updates.Add(()=>{sw.Checked=(!info||(!opt.Clean&&(!opt.Minimal||label=="时钟"||label=="日期与星期"||label=="文明纪年")))&&get();});
+            }
+            void Slider(Control box,string label,int y,int lo,int hi,Func<int> get,Action<int> set){
+                Txt(box,label,0,y,108,31,Soft);
+                var bar=new RangeControl(lo,hi){Accent=Accent,AccessibleName=label,Bounds=R(106,y,234,31)};
+                var number=Txt(box,"",340,y,64,31,Ink,body,true);
+                box.Controls.Add(bar);
+                bar.Edited+=v=>{set(v);Changed();};
+                updates.Add(()=>{int v=get();if(bar.Value!=v)bar.Value=v;number.Text=v+" %";});
+            }
+            public ControlDesk(Wallpaper owner)
+            {
+                app=owner;opt=owner.o;
+                Text=opt.English?"Trisolar   /   Controls":"三体星轨   ·   控制中心";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.FixedSingle;
+                BackColor=Night;ForeColor=Ink;DoubleBuffered=true;MaximizeBox=false;
+                StartPosition=FormStartPosition.CenterScreen;
+                var screen=Screen.PrimaryScreen.WorkingArea;
+                using(var g=CreateGraphics())scale=Math.Min(Math.Min((screen.Height-65)/576f,(screen.Width-24)/908f),Math.Max(1,g.DpiX/96));
+                body=new Font("Microsoft YaHei UI",14f*scale,FontStyle.Regular,GraphicsUnit.Pixel);
+                caption=new Font("Microsoft YaHei UI",12.5f*scale,FontStyle.Regular,GraphicsUnit.Pixel);
+                title=new Font("Microsoft YaHei UI",18f*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+                Font=body;ClientSize=new Size(S(908),S(576));
+                Txt(this,"壁纸预览",22,17,124,32,Ink,title);
+                details=Txt(this,"",143,17,310,32,Soft,caption,true);
+                picture=new PictureBox{Bounds=R(22,62,432,243),SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.Black};
+                Controls.Add(picture);
+                state=Txt(this,"正在连接星系…",22,313,304,36,Accent);
+                pause=Btn(this,"暂停演算",348,314,106,33,app.TogglePause);
+                Txt(this,"常用界面",22,362,132,36,Ink,title);
+                Btn(this,"演算实验室   /   文明种子",213,362,241,36,app.ShowLab);
+                Btn(this,"天象观测台",22,409,211,40,app.ShowSky);
+                Btn(this,"星球尾迹",243,409,211,40,app.EditTrails);
+                tour=Btn(this,"轮播全部天象",22,458,211,40,app.ToggleTour);
+                Btn(this,"保存当前画面",243,458,211,40,app.Snapshot);
+                Button all=null;
+                Btn(this,"现象统计",22,507,137,40,app.ShowCounts);
+                all=Btn(this,"全部菜单",169,507,138,40,()=>app.menu.Show(all,new Point(0,0),ToolStripDropDownDirection.AboveRight));
+                var done=Btn(this,"完成",317,507,137,40,Close);
+                done.BackColor=Chosen;done.ForeColor=Accent;CancelButton=done;
+                Controls.Add(new Label{Bounds=R(474,18,1,530),BackColor=Line});
+                string[] names={"桌面元素","宇宙背景","演算与系统",opt.English?"Layout":"布局",opt.English?"Colors":"配色"};
+                int[] offsets={0,86,172,276,344,410};
+                for(int j=0;j<tabs.Length;j++){
+                    int i=j;tabs[j]=Btn(this,names[j],488+offsets[j],16,offsets[j+1]-offsets[j]-6,38,()=>Page(i));tabs[j].Font=caption;
+                    pages[j]=new Panel{Bounds=R(488,70,404,494)};Controls.Add(pages[j]);
+                }
+                Elements(pages[0]);
+                skyStatus=Backgrounds(pages[1]);
+                SystemPage(pages[2]);
+                LayoutPage(pages[3]);ColorPage(pages[4]);
+                Page(0);
+            }
+            public void UpdatePicture(Bitmap frame){
+                Image old=picture.Image;picture.Image=frame;if(old!=null)old.Dispose();
+                var sc=app.surface.World;
+                string status=app.paused?"暂停":app.hidden?"遮挡暂停":sc.Example>=0?"天象演示":"实况";
+                state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.Years.ToString("F3")+" yr":"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.Elapsed;
+                details.Text=Local(Backdrop.Names[opt.Background])+"    /    "+Pixels(app.surface.RenderSize);
+                pause.Text=Local(app.paused?"继续演算":"暂停演算");
+                tour.Text=Local(sc.Example>=0?"回到实况":"轮播全部天象");
+                if(Selected==1)SkyHint();
+                if(Selected==2)UpdatePreviewAction();
+            }
+            public void Page(int n){
+                Selected=n;picture.Cursor=n==3?Cursors.SizeAll:Cursors.Default;picture.Invalidate();
+                for(int i=0;i<tabs.Length;i++){
+                    AccentButton(tabs[i],n==i);pages[i].Visible=n==i;
+                }
+                Sync();
+            }
+            public void Sync(){
+                if(syncing||IsDisposed)return;
+                syncing=true;
+                try{foreach(var action in updates)action();if(Selected==1)SkyHint();}
+                finally{syncing=false;}
+            }
+            void Elements(Panel p){
+                Btn(p,"完整信息",0,0,129,34,()=>{opt.Layout(0);Changed();});
+                Btn(p,"仅时钟日期",137,0,130,34,()=>{opt.Layout(1);Changed();});
+                var clean=Btn(p,"隐藏信息",275,0,129,34,()=>{opt.Clean=!opt.Clean;Changed();});
+                updates.Add(()=>{clean.Text=Local(opt.Clean?"恢复信息":"隐藏信息");AccentButton(clean,opt.Clean);});
+                Toggle(p,"时钟",0,41,()=>opt.Clock,v=>opt.Clock=v,true);
+                Toggle(p,"日期与星期",206,41,()=>opt.Date,v=>opt.Date=v,true);
+                Toggle(p,"文明纪年",0,79,()=>opt.Chronicle,v=>opt.Chronicle=v,true);
+                Toggle(p,"文明状态",206,79,()=>opt.People,v=>opt.People=v,true);
+                Toggle(p,"纪元与主星",0,117,()=>opt.Stats,v=>opt.Stats=v,true);
+                Toggle(p,"全球均温",206,117,()=>opt.Weather,v=>opt.Weather=v,true);
+                Toggle(p,"恒星速度条",0,155,()=>opt.SpeedBars,v=>opt.SpeedBars=v,true);
+                Toggle(p,"速度曲线",206,155,()=>opt.SpeedGraph,v=>opt.SpeedGraph=v,true);
+                Toggle(p,"天象提示",0,193,()=>opt.SkyEvents,v=>opt.SkyEvents=v,true);
+                Toggle(p,"天象连线",206,193,()=>opt.EventLines,v=>opt.EventLines=v,true);
+                Toggle(p,"轨道参考线",0,231,()=>opt.Guide,v=>opt.Guide=v,true);
+                Toggle(p,"行星标记",206,231,()=>opt.Marker,v=>opt.Marker=v,true);
+                Toggle(p,"恒星标记  α β γ",0,269,()=>opt.StarNames,v=>opt.StarNames=v,true);
+                Toggle(p,"天体光晕",206,269,()=>opt.Halos,v=>opt.Halos=v);
+                Toggle(p,"三颗恒星",0,307,()=>opt.Suns,v=>opt.Suns=v);
+                Toggle(p,"蓝色行星",206,307,()=>opt.Planet,v=>opt.Planet=v);
+                var quiet=Btn(p,"简约",0,351,97,34,()=>{opt.Minimal=true;opt.Clean=false;Changed();});
+                var detail=Btn(p,"观测",103,351,97,34,()=>{opt.Minimal=false;opt.Clean=false;Changed();});
+                Btn(p,"文明排行",206,351,96,34,()=>app.ShowRecords(2));
+                Btn(p,"文明日志",308,351,96,34,()=>app.ShowRecords(3));
+                updates.Add(()=>{AccentButton(quiet,opt.Minimal&&!opt.Clean);AccentButton(detail,!opt.Minimal&&!opt.Clean);});
+                Txt(p,"单击桌面时钟可展开快捷菜单，再次单击收起。",0,389,404,31,Soft,caption);
+                Slider(p,"信息不透明度",424,10,100,()=>opt.InfoOpacity,v=>{opt.InfoOpacity=v;opt.Clean=false;});
+                var note=Txt(p,"",0,457,403,32,Soft,caption);
+                updates.Add(()=>note.Text=opt.English?"Observation restores your layer choices.":opt.Clean?"点「恢复信息」找回原来的组合。":"简约保留时钟与纪年。观测沿用你选择的图层。");
+            }
+            void SkyHint(){
+                string warning=app.surface==null?null:app.surface.World.SkyLayer.Warning;
+                skyStatus.ForeColor=warning==null?Soft:Color.FromArgb(245,183,130);
+                skyStatus.Text=opt.English?(warning==null?"Image settings apply immediately.":"Picture unavailable. Select a different file."):warning??(opt.Background==5?"本地图片  ·  "+Path.GetFileName(opt.LocalSky)+"   请保留原文件":
+                    opt.Background==4?"关闭叠加星点即可得到纯黑背景。":"星点仅控制叠加层。将漂移调至 0 可停止移动。");
+            }
+            void ChooseFile(){
+                using(var pick=new OpenFileDialog{Title="选择一张本地图片",Filter="背景图片|*.jpg;*.jpeg;*.png;*.bmp",CheckFileExists=true,RestoreDirectory=true}){
+                    if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                    try{
+                        using(var check=Backdrop.Artwork(5,pick.FileName)){}
+                        opt.LocalSky=pick.FileName;opt.Background=5;
+                        if(app.surface!=null)app.surface.World.SkyLayer.Reload();
+                        Changed();
+                    }catch(Exception){
+                        MessageBox.Show(this,"无法载入这张图片。请选择有效的 JPG、PNG 或 BMP 文件，像素总数不超过 6800 万。","保留原背景",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    }
+                }
+            }
+            Label Backgrounds(Panel p){
+                int[] order={0,2,3,1,4,5};
+                for(int j=0;j<6;j++){
+                    int n=order[j],x=j%3*137,y=j/3*90;
+                    var b=Btn(p,Backdrop.Names[n],x,y,129,82,()=>{
+                        if(n==5&&!File.Exists(opt.LocalSky)){ChooseFile();return;}
+                        opt.Background=n;Changed();
+                    });
+                    b.Font=caption;b.TextAlign=ContentAlignment.BottomCenter;
+                    b.Padding=new Padding(0,0,0,S(2));
+                    if(n!=5){
+                        var thumb=new Bitmap(S(121),S(51));images.Add(thumb);
+                        using(Graphics g=Graphics.FromImage(thumb)){
+                            g.Clear(Color.Black);
+                            try{
+                                using(var scene=n==4?null:n<2?Sky.Galaxy(360,162,n):Backdrop.Artwork(n,null)){
+                                    if(scene!=null)g.DrawImage(scene,new Rectangle(0,0,thumb.Width,thumb.Height));
+                                }
+                            }catch{}
+                            if(n<2){
+                                var rand=new Random(46);
+                                for(int i=0;i<164;i++)
+                                    using(var brush=new SolidBrush(Color.FromArgb(rand.Next(15,160),196,215,255)))g.FillRectangle(brush,rand.Next(thumb.Width),rand.Next(thumb.Height),scale,scale);
+                            }
+                        }
+                        b.Image=thumb;b.ImageAlign=ContentAlignment.TopCenter;
+                    }else{b.Text=opt.English?"+\nYour photo":"＋\n本地图片";b.TextAlign=ContentAlignment.MiddleCenter;b.Font=body;}
+                    updates.Add(()=>AccentButton(b,opt.Background==n));
+                }
+                Btn(p,"选择图片…",0,182,129,35,ChooseFile);
+                Button fit=Btn(p,"",137,182,129,35,()=>{opt.FitPhoto=!opt.FitPhoto;Changed();});
+                updates.Add(()=>{fit.Text=Local(opt.FitPhoto?"适应全图":"填满屏幕");fit.Enabled=opt.Background==2||opt.Background==3||opt.Background==5;});
+                Btn(p,"恢复默认",274,182,129,35,()=>{opt.ResetSky();Changed();});
+                Slider(p,"底图亮度",230,0,100,()=>opt.SkyLight,v=>opt.SkyLight=v);
+                Slider(p,"星点密度",268,0,200,()=>opt.StarCount,v=>{opt.StarCount=v;opt.StarField=true;});
+                Slider(p,"星点亮度",306,0,180,()=>opt.StarLight,v=>{opt.StarLight=v;opt.StarField=true;});
+                Slider(p,"漂移速度",344,0,100,()=>opt.Drift,v=>{opt.Drift=v;opt.StarField=true;});
+                Toggle(p,"叠加星点",0,388,()=>opt.StarField,v=>opt.StarField=v);
+                Toggle(p,"星点闪烁",206,388,()=>opt.Twinkle,v=>{opt.Twinkle=v;if(v)opt.StarField=true;});
+                return Txt(p,"",0,431,404,44,Soft,caption);
+            }
+            void ChoiceRow(Panel p,int y,string[] labels,Func<int> read,Action<int> selected){
+                int step=411/labels.Length;
+                for(int j=0;j<labels.Length;j++){
+                    int i=j;
+                    var b=Btn(p,labels[i],step*i,y,step-7,35,()=>{selected(i);Changed();});
+                    b.Font=caption;updates.Add(()=>AccentButton(b,read()==i));
+                }
+            }
+            Button endPreview;
+            void UpdatePreviewAction(){
+                bool active=app.surface!=null&&app.surface.World.Example>=0;
+                endPreview.Text=active?(opt.English?"Stop preview":"结束预览 · 回实况"):Local("预览终结特写");
+                AccentButton(endPreview,active);
+            }
+            void SystemPage(Panel p){
+                Txt(p,"轨道模式    切换模式会从第 1 号文明开始",0,0,404,27,Soft,caption);
+                ChoiceRow(p,30,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
+                var orbit=Txt(p,"",0,66,404,24,Accent,caption);
+                string[] descriptions={"两星互绕，蓝色行星环绕第三颗恒星，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，含红矮星近掠、恒星吞噬和白矮星潮汐解体。"};
+                updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes."}[opt.Mode]:descriptions[opt.Mode]);
+                Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,92,400,24,Soft,caption);
+                ChoiceRow(p,117,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
+                Txt(p,"观测视角",0,154,404,26,Soft,caption);
+                ChoiceRow(p,182,Views,()=>opt.View,app.SetView);
+                Txt(p,"帧率上限",0,230,404,26,Soft,caption);
+                ChoiceRow(p,258,Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,opt.Fps),i=>opt.Fps=FrameRates[i]);
+                Button resolution=null;
+                resolution=Btn(p,"",0,313,261,37,()=>{
+                    app.PrepareMenu();
+                    foreach(ToolStripItem item in app.menu.Items)if(item.Text=="壁纸分辨率")
+                        ((ToolStripMenuItem)item).DropDown.Show(resolution,new Point(0,0),ToolStripDropDownDirection.AboveRight);
+                });
+                updates.Add(()=>resolution.Text=(opt.English?"Resolution    ":"分辨率    ")+(opt.RenderEdge==0?(opt.English?"Auto":"跟随屏幕"):Pixels(Options.RenderSize(Screen.PrimaryScreen.Bounds.Size,opt.RenderEdge)))+"    ▾");
+                Btn(p,"自定义尺寸…",269,313,134,37,()=>{app.CustomResolution();Changed();});
+                Toggle(p,"遮挡时暂停",0,368,()=>opt.PauseCovered,v=>{opt.PauseCovered=v;app.check=0;});
+                Toggle(p,"登录时自启动",206,368,()=>app.AutoStart,v=>app.AutoStart=v);
+                Toggle(p,opt.English?"Auto close-up":"自动终结特写",0,410,()=>opt.EndFocus,app.SetAutoFocus);
+                endPreview=Btn(p,"预览终结特写",206,410,198,36,()=>{
+                    if(app.surface.World.Example>=0)app.SelectSample(-1,false);
+                    else app.SelectSample(8,false,0,true);
+                });
+                updates.Add(UpdatePreviewAction);
+                var mass=Btn(p,"质量设置",0,454,198,34,app.ShowLab);
+                updates.Add(()=>mass.Text=(opt.English?"Mass  ·  ":"质量  ·  ")+(opt.Custom?(opt.English?"Custom":"自定义"):opt.Mode==3?(opt.English?"Series":"纪元预设"):opt.Mode==1?(opt.English?"Equal":"八字等质量"):(opt.English?new[]{"Legacy","Novel","α Cen"}:new[]{"旧版","小说近似","南门二参考"})[opt.MassModel]));
+                Btn(p,opt.English?"Disruption":"预览潮汐解体",206,454,198,34,()=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
+            }
+            protected override void Dispose(bool disposing){
+                if(disposing){
+                    if(picture!=null&&picture.Image!=null){picture.Image.Dispose();picture.Image=null;}
+                    foreach(var b in images)b.Dispose();
+                    body.Dispose();caption.Dispose();title.Dispose();
+                }
+                base.Dispose(disposing);
+            }
+        }
+    }
+}

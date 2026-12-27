@@ -1,0 +1,10 @@
+<resources>
+    <string name="title">三体星轨</string>
+    <string name="info">三颗恒星与一颗行星实时演算，桌面不可见时暂停。</string>
+    <style name="Sky" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#090F1B</item>
+        <item name="android:colorAccent">#81D9E9</item>
+        <item name="android:navigationBarColor">#090F1B</item>
+        <item name="android:statusBarColor">#090F1B</item>
+    </style>
+</resources>

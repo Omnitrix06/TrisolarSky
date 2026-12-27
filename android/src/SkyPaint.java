@@ -1,0 +1,353 @@
+package app.trisolar.sky;
+
+import android.graphics.*;
+import android.net.Uri;
+import android.text.format.DateFormat;
+import java.io.*;
+import java.util.Random;
+import java.util.Date;
+import static java.lang.Math.*;
+
+/** Draw straight into the wallpaper buffer. No full-size offscreen canvas. */
+final class SkyPaint {
+    static final int[] COLORS={0xffffe6c8,0xffff6744,0xffffb854,0xff4db8ff};
+    static final String[] BODIES={"白星 α","红星 β","金星 γ","蓝色行星"};
+    static final int WHITE=0xffe9f3ff,ICE=0xffa5defb,DIM=0xff9bb5d4;
+    final World world;
+    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
+    final RectF box=new RectF();
+    final int[] bodies=new int[4];
+    final RadialGradient[] halos=new RadialGradient[4];
+    final float[] x=new float[4],y=new float[4],radius={4.6f,3.6f,4.1f,2.6f};
+    final float[] points=new float[3600];
+    final int[] length=new int[4],width=new int[4],luma=new int[4],hue=new int[4],fade=new int[4];
+    int mask,opacity,stars,light,density,drift,background=-1,detail;
+    int backdropKey,clockPosition;
+    boolean blink,fit,en,minimal,compact,audit,clean;
+    int infoX,infoY,infoSize,clockX,clockSize,systemX,systemY,systemSize;
+    Bitmap sky,globe;
+    boolean endFocus;
+    FieldMap map;
+    Orbit plotted;
+    long nextField;
+    String legend="";
+    float focus,panX,panY,lens;
+    final float[] wideX=new float[4],wideY=new float[4];
+    float sw,sh,s,cx,cy,ratio;
+    double ca,sa;
+    long minute=-1,labels=-1;
+    String clock,date,weekday,age,temp,stage,era,banner;
+    SkyPaint(World w){
+        world=w;
+        Random rng=new Random(398);
+        for(int i=0;i<points.length;i++)points[i]=rng.nextFloat();
+        configure();
+    }
+    boolean show(int i){return (mask&(1<<i))!=0&&(!compact||i<=2||i>=13);}
+    float clockY(){return max(45*s,sh*(clockPosition-(sw>sh?7:0))*.01f);}
+    boolean clockAt(float px,float py){
+        float k=s*clockSize*.01f;
+        return k>0&&show(0)&&abs(px-cx-sw*clockX*.01f)<70*k&&abs(py-clockY()+15*k)<26*k;
+    }
+    void configure(){
+        endFocus=world.get("endFocus",0)!=0;en=world.get("english",0)==1;minimal=world.on("minimal");audit=world.on("audit");
+        clean=world.get("clean",0)==1;
+        systemX=world.get("systemX",50);systemY=world.get("systemY",50);systemSize=world.get("systemSize",100);
+        infoX=world.get("hudX",0);infoY=world.get("hudY",0);infoSize=world.get("hudSize",100);
+        clockX=world.get("clockX",0);clockSize=world.get("clockSize",100);minute=-1;
+        mask=world.get("elements",World.DEFAULT);
+        clockPosition=world.get("clockPosition",22);
+        if(clean)mask&=0xe000;
+        opacity=world.get("opacity",100);stars=world.get("density",70);
+        light=world.get("light",100);density=world.get("starLight",70);
+        drift=world.get("drift",15);blink=world.on("blink");fit=world.get("fit",0)==1;
+        int key=world.get("imageId",0),bg=world.get("bg",0),quality=world.get("quality",0);
+        if(background!=bg||detail!=quality||backdropKey!=key){
+            close();background=bg;detail=quality;backdropKey=key;
+            if(bg!=4)try{sky=decode(bg);}
+            catch(Exception | OutOfMemoryError failure){try{sky=decode(1);}catch(Exception | OutOfMemoryError ignored){}}
+        }
+        for(int j=0;j<4;j++){
+            int rgb=world.get("body"+j,COLORS[j]);
+            if(rgb!=bodies[j]){
+                bodies[j]=rgb;
+                int c=rgb&0xffffff;
+                halos[j]=new RadialGradient(0,0,1,new int[]{rgb,c|0xfe000000,c|0x63000000,c|0x20000000,c},
+                    new float[]{0,.054f,.14f,.42f,1},Shader.TileMode.CLAMP);
+            }
+            length[j]=world.get("show"+j,0)==1?world.get("length"+j,16):0;
+            width[j]=world.get("width"+j,100);luma[j]=world.get("luma"+j,100);
+            hue[j]=world.get("hue"+j,bodies[j]);fade[j]=world.get("fade"+j,100);
+        }
+        labels=-1;binTime=Double.NaN;
+    }
+    InputStream open(int i)throws IOException{
+        if(i<2&&detail==0)return world.context.getAssets().open("dim"+i+".png");
+        if(i!=5)return world.context.getAssets().open("sky"+i+".jpg");
+        return world.context.getContentResolver().openInputStream(Uri.parse(world.prefs.getString("photo","")));
+    }
+    Bitmap decode(int bg)throws IOException{
+        BitmapFactory.Options opt=new BitmapFactory.Options();
+        // Dark gradients need more than five bits per channel. A smaller
+        // 320x320 full-colour asset still costs less than 480x480 RGB565.
+        opt.inPreferredConfig=bg<2&&detail==0?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
+        opt.inScaled=false;
+        opt.inJustDecodeBounds=true;
+        try(InputStream in=open(bg)){BitmapFactory.decodeStream(in,null,opt);}
+        if(opt.outWidth<=0||opt.outHeight<=0)throw new IOException("image");
+        int limit=detail==0?480:detail==1?960:1440;
+        int edge=max(opt.outWidth,opt.outHeight);opt.inSampleSize=1;
+        while(edge>limit){opt.inSampleSize*=2;edge=(edge+1)/2;}
+        opt.inJustDecodeBounds=false;
+        try(InputStream in=open(bg)){
+            Bitmap map=BitmapFactory.decodeStream(in,null,opt);
+            if(map==null)throw new IOException("decode");
+            return map;
+        }
+    }
+    void releaseGlobe(){if(globe!=null){globe.recycle();globe=null;}map=null;plotted=null;}
+    void close(){if(sky!=null)sky.recycle();sky=null;releaseGlobe();}
+    void tint(int rgb,int a){paint.setColor(rgb);paint.setAlpha(max(0,min(255,a)));}
+    void backdrop(Canvas c){
+        if(sky==null||fit||light<100||sky.hasAlpha())c.drawColor(background==4?0xff000000|world.get("solid",0):Color.BLACK);
+        if(sky!=null&&light>0){
+            float a=sw/sky.getWidth(),b=sh/sky.getHeight(),k=fit?min(a,b):max(a,b);
+            float w=k*sky.getWidth()/2,h=k*sky.getHeight()/2;
+            box.set(cx-w,sh/2-h,cx+w,sh/2+h);paint.setAlpha(light*255/100);
+            c.drawBitmap(sky,null,box,paint);
+        }
+        if(stars==0||density==0)return;
+        starField(c,world.now.time);
+    }
+    // Group similar stars into 16 strokes, reusing one small coordinate buffer.
+    final float[] dots=new float[2400];
+    final short[] order=new short[1200];
+    final int[] bins=new int[16];
+    double binTime;
+    void starField(Canvas c,double t){
+        if(Double.isNaN(binTime)||(blink&&abs(t-binTime)>.005)){
+            binTime=t;
+            java.util.Arrays.fill(bins,-1);
+            for(int i=0;i<min(1200,stars*8);i++){
+                float z=points[i*3+2],a=z*z*z;
+                if(blink&&z>.7f)a*=.81+.19*sin(t*4+i);
+                int bin=(int)(7.99*a)+(i%7==0?8:0);
+                order[i]=(short)bins[bin];bins[bin]=i;
+            }
+        }
+        float distance=(float)(t*drift*.000035);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for(int b=0;b<16;b++){
+            int n=0;
+            for(int i=bins[b];i>=0;i=order[i]){
+                float dx=distance*(points[i*3+2]+.28f);
+                dots[n++]=(points[i*3]+dx)%1*sw;dots[n++]=(points[i*3+1]+dx*.31f)%1*sh;
+            }
+            if(n==0)continue;
+            float a=(b%8+.25f)/8;
+            paint.setStrokeWidth(max(1.08f,s*(.72f+1.38f*a)));
+            tint(b>=8?0xffffdbc5:0xffc3deff,(int)((56+156*a)*density*.01));
+            c.drawPoints(dots,0,n,paint);
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+    void text(Canvas c,String str,float u,float v,float size,int rgb,int alpha){
+        paint.setTextSize(size*s);tint(rgb,alpha*opacity/100);
+        c.drawText(str,u,v,paint);
+    }
+    void project(int j,double a,double b,double d){
+        double xx=a*ca-b*sa,yy=a*sa+b*ca;
+        float fac=(float)(ratio/(1-.064*(d*.645-yy*.764)));
+        x[j]=cx+((float)xx*fac-panX)*lens;y[j]=cy+((float)(yy*.645+d*.764)*fac-panY)*lens;
+    }
+    void trail(Canvas c,Orbit o,int j){
+        if(length[j]<=0)return;
+        int n=min(o.count,(int)round(length[j]*.213/(24*Orbit.DT)));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for(int k=0;k<n;k++){
+            int a=((o.head+Orbit.CAP-1-k)%Orbit.CAP)*12+j*3;
+            float px=x[j],py=y[j];
+            project(j,o.history[a],o.history[a+1],o.history[a+2]);
+            double t=1.-k/(double)n;
+            tint(hue[j],(int)(2.3*luma[j]*(1-.85*focus)*pow(t,fade[j]*.01)));
+            paint.setStrokeWidth((float)(s*width[j]*.012*(.4+t)));
+            c.drawLine(px,py,x[j],y[j],paint);
+        }
+        project(j,o.p[3*j],o.p[3*j+1],o.p[3*j+2]);
+    }
+    void sun(Canvas c,int i){
+        float a=x[i],b=y[i],r=radius[i]*s;
+        if(show(13)){
+            c.save();c.translate(a,b);c.scale(15*r,15*r);
+            paint.setShader(halos[i]);paint.setAlpha(255);c.drawCircle(0,0,1,paint);
+            paint.setShader(null);c.restore();
+        }
+        paint.setColor(bodies[i]);c.drawCircle(a,b,r*1.23f,paint);
+        if(bodies[i]==COLORS[i]){paint.setColor(WHITE);c.drawCircle(a,b,r*.73f,paint);}
+        if(i<3&&show(12))text(c,Orbit.HOST[i],a+13*s,b-10*s,13,bodies[i],237);
+        if(i==3&&show(11)){
+            paint.setStrokeWidth(.65f*s);paint.setStyle(Paint.Style.STROKE);tint(ICE,opacity);
+            c.drawCircle(a,b,12*s,paint);c.drawLine(a+9*s,b-9*s,a+22*s,b-21*s,paint);
+            paint.setStyle(Paint.Style.FILL);text(c,en?"Planet":"行星",min(sw-12*s,a+32*s),b-21*s,9,ICE,217);
+        }
+    }
+    void track(Orbit o){
+        focus=(endFocus||world.previewFocus)&&show(15)?o.focus():0;
+        lens=1;panX=panY=0;
+        if(focus<=0){if(o.debris==null||!show(15))releaseGlobe();return;}
+        for(int j=0;j<4;j++){
+            project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);
+            wideX[j]=x[j]-cx;wideY[j]=y[j]-cy;
+        }
+        panX=wideX[3]*focus;panY=wideY[3]*focus;lens=1+2.6f*focus*focus;
+    }
+    void field(Canvas c,Orbit o,long ms){
+        int size=o.debris!=null?104:144;
+        if(map==null||map.Size!=size){
+            releaseGlobe();
+            map=new FieldMap(size);
+            globe=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        }
+        if(plotted!=o||ms>=nextField){
+            map.Camera(ca,-sa,0,sa*.645,ca*.645,.764,-sa*.764,-ca*.764,.645);
+            if(o.debris!=null)map.Density(o.debris);
+            else map.Thermal(o.grid,o.air);
+            globe.setPixels(map.Pixels,0,size,0,0,size,size);
+            plotted=o;nextField=ms+65;
+            legend=o.debris!=null?(en?"0     Density     ":"0     相对初始均值     ")+round(map.Peak*100)/100.+" ×"
+                :round((o.grid.Min-273.15)*10)/10.+(en?"    °C    ":"     表温 °C     ")+round((o.grid.Max-273.15)*10)/10.;
+        }
+        float r=s*(o.debris!=null?(float)min(25,max(3,map.Extent*1.4))*(1-focus)+focus*93:2.6f+focus*82);
+        float a=x[3],b=y[3];box.set(a-r,b-r,a+r,b+r);
+        paint.setAlpha(255);c.drawBitmap(globe,null,box,paint);
+        if(o.debris!=null&&focus>.05f){
+            tint(WHITE,(int)(220*focus));
+            for(int i=0;i<map.Markers.length;i+=2){
+                dots[i]=a+(float)map.Markers[i]*r;dots[i+1]=b+(float)map.Markers[i+1]*r;
+            }
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(max(1.5f,s*1.78f));
+            c.drawPoints(dots,0,map.Markers.length,paint);paint.setStrokeCap(Paint.Cap.BUTT);
+        }
+        if(focus>.25&&show(8)){
+            float start=cx-78*s,y0=min(b+102*s,sh*.739f-20*s);
+            for(int j=0;j<64;j++){
+                tint(map.Ramp[j*4],(int)(2.35*opacity*focus));
+                c.drawRect(start+j*2.44f*s,y0,start+(j+1)*2.44f*s+1,y0+3*s,paint);
+            }
+            text(c,legend,cx,y0+17*s,10,ICE,(int)(245*focus));
+        }
+    }
+    void overview(Canvas c){
+        float a=sw-47*s,b=cy-82*s,r=37*s;
+        int alpha=(int)(focus*opacity*2.4f);
+        tint(0xff071627,alpha*2/3);c.drawCircle(a,b,r,paint);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.6f*s);
+        tint(ICE,alpha/2);c.drawCircle(a,b,r,paint);c.drawCircle(a,b,r/2,paint);
+        paint.setStyle(Paint.Style.FILL);
+        float range=1;
+        for(int j=0;j<4;j++)range=max(range,(float)hypot(wideX[j],wideY[j]));
+        for(int j=0;j<4;j++){
+            tint(bodies[j],alpha);
+            c.drawCircle(a+wideX[j]*r*.84f/range,b+wideY[j]*r*.84f/range,2.2f*s,paint);
+        }
+    }
+    void draw(Canvas c,long ms,int w,int h){
+        boolean simple=minimal&&world.demo<0&&world.now.debris==null&&focus<.05f;
+        if(simple!=compact){compact=simple;labels=-1;}
+        sw=w;sh=h;cx=sw/2;cy=sh*.5f;s=min(sw/385f,sh/520f);
+        paint.setTextAlign(Paint.Align.CENTER);paint.setStyle(Paint.Style.FILL);
+        backdrop(c);Orbit o=world.now;
+        if(world.demo<0){cx=sw*systemX*.01f;cy=sh*systemY*.01f;}
+        double range=o.mode==1?2.12:1.75;
+        for(int i=0;i<12;i+=3)range=max(range,Orbit.norm(o.p,i));
+        ca=cos(.35+o.angle);sa=sin(.35+o.angle);ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?systemSize*.01f:1);
+        track(o);
+        if(show(10)){
+            tint(ICE,(int)(opacity*.40*(1-focus)));paint.setStrokeWidth(max(.55f,s*.52f));paint.setStyle(Paint.Style.STROKE);
+            c.drawCircle(cx,cy,ratio*1.65f,paint);c.drawCircle(cx,cy,ratio*.32f,paint);
+            c.drawLine(cx-ratio*.39f,cy,cx+ratio*.39f,cy,paint);paint.setStyle(Paint.Style.FILL);
+        }
+        for(int j=0;j<4;j++){
+            project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);if(show(j==3?15:14))trail(c,o,j);
+        }
+        if(!o.broken&&focus<.2&&show(9)&&show(14)&&show(15)&&(o.triple||o.aligned||o.still!=0)){
+            paint.setStrokeWidth(.8f*s);tint(ICE,opacity);
+            for(int j=0;j<3;j++)c.drawLine(x[j],y[j],x[3],y[3],paint);
+        }
+        if(show(14)&&focus<.88f)for(int j=0;j<3;j++)sun(c,j);
+        if(show(15)){
+            if(focus>0||o.debris!=null)field(c,o,ms);else sun(c,3);
+        }
+        if(focus>0&&show(14)&&(mask&0x1fff)!=0)overview(c);
+        cx=sw/2;
+        if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
+        if(o.gone&&world.demo<0&&world.get("manual",0)==1)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+    }
+    void hud(Canvas c,Orbit o,long ms){
+        long tick=System.currentTimeMillis()/60000;
+        if(minute!=tick){
+            minute=tick;Date d=new Date();
+            clock=DateFormat.format("HH:mm",d).toString();
+            date=DateFormat.format("yyyy-MM-dd",d).toString();
+            weekday=en?new java.text.SimpleDateFormat("EEEE",java.util.Locale.ENGLISH).format(d):
+                "星期"+"日一二三四五六".charAt(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)-1);
+        }
+        if(labels!=ms/350){
+            labels=ms/350;
+            if(show(2)){
+                int days=(int)(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
+                age=en?"CIV "+o.serial+"   /   "+days+" d":"第 "+o.serial+" 号文明    ·    "+days+" 日";
+            }
+            if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?"Free":Orbit.HOST[o.host]):
+                o.era()+"    "+(o.host<0?"自由漂移":"环绕 "+Orbit.HOST[o.host]);
+            if(show(3))stage=en?Terms.Text(Orbit.LIFE[o.life]):(o.life>=4?"毁于":"")+Orbit.LIFE[o.life];
+            if(show(5))temp=o.broken?"—":round(o.temp()*10)/10.+" °C";
+            if(show(8)){
+                String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();
+                if(world.demo==7&&o.debris==null&&o.counts.Current[EventCounts.PASS]!=0)event=(o.f.LastFraction<.99?"部分剥离":"完整幸存")+"   "+round(o.f.LastFraction*100)+"%";
+                banner=world.demo<0||world.demo==7?event:"演示   /   "+Seeds.TITLE[world.demo]+"   ·   "+event;
+                if(en)banner=o.debris==null?Terms.Text(o.sky()):Terms.Text(o.state())+"   "+round(100*o.debris.Bound)+"%";
+            }
+        }
+        if(!compact&&audit&&(o.f.Cage||o.custom||o.f.Error>.001||o.f.Lum[0]!=1||o.f.Lum[1]!=1||o.f.Lum[2]!=1)&&world.demo<0)text(c,o.f.Cage?"CAGE":o.f.Error>.001?"ΔE > 0.1%":o.custom?"CUSTOM":"LUMINOSITY",cx,.067f*sh,11,ICE,220);
+        c.save();c.translate(sw*clockX*.01f,0);
+        float top=clockY();c.scale(clockSize*.01f,clockSize*.01f,cx,top);
+        if(show(0)){text(c,clock,cx,top,44,WHITE,223);top+=23*s;}
+        if(show(1)){
+            text(c,weekday,cx,top,12,ICE,182);top+=17*s;
+            text(c,date,cx,top,11.5f,ICE,178);top+=25*s;
+        }
+        if(show(2))text(c,age,cx,top,11,WHITE,158);
+        c.restore();
+        if(compact)return;
+        float lower=sh*.766f;
+        c.save();c.translate(sw*infoX*.01f,sh*infoY*.01f);c.scale(infoSize*.01f,infoSize*.01f,cx,lower);
+        if(show(8))text(c,banner,cx,lower,13,ICE,224);
+        if(show(4))text(c,era,cx,lower+20*s,11,WHITE,200);
+        if(show(3))text(c,stage,cx-59*s,lower+41*s,11,DIM,212);
+        if(show(5))text(c,temp,cx+59*s,lower+41*s,11,DIM,212);
+        if(show(6)||show(7)){
+            int count=min(100,o.count);
+            for(int j=0;j<3;j++){
+                tint(bodies[j],opacity*2);paint.setStrokeWidth(1.3f*s);
+                if(show(6)){
+                    float x0=cx+(j-1)*67*s-23*s;
+                    c.drawLine(x0,lower+56*s,x0+(float)min(51,21*Orbit.norm(o.v,j*3))*s,lower+56*s,paint);
+                }
+                if(show(7)){
+                    float prev=0;paint.setStrokeWidth(.78f*s);
+                    for(int k=0;k<count;k++){
+                        float x0=cx+(50-k)*1.88f*s;
+                        float z=lower+(78-9*(float)tanh(o.speeds[((o.head+Orbit.CAP-1-k)%Orbit.CAP)*3+j]-.8))*s;
+                        if(k>0){
+                            int q=(k-1)*4;dots[q]=x0;dots[q+1]=z;dots[q+2]=x0+1.88f*s;dots[q+3]=prev;
+                        }
+                        prev=z;
+                    }
+                    if(count>1)c.drawLines(dots,0,(count-1)*4,paint);
+                }
+            }
+        }
+        c.restore();
+    }
+}

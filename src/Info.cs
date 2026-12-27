@@ -1,0 +1,6 @@
+﻿using System.Reflection;
+[assembly: AssemblyTitle("三体 · 星轨")]
+[assembly: AssemblyDescription("实时引力演算动态桌面")]
+[assembly: AssemblyProduct("三体星轨")]
+[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyFileVersion("2.8.0.0")]
