@@ -27,6 +27,9 @@ namespace Trisolar
         [DllImport(User)]static extern bool GetWindowRect(IntPtr w,out Rect r);
         [DllImport(User)]static extern bool IsIconic(IntPtr w);
         [DllImport(User)]static extern bool RedrawWindow(IntPtr w,IntPtr area,IntPtr rgn,uint flags);
+        [DllImport(User)]static extern IntPtr GetDC(IntPtr w);
+        [DllImport(User)]static extern int ReleaseDC(IntPtr w,IntPtr dc);
+        [DllImport(User)]static extern bool PaintDesktop(IntPtr dc);
         [DllImport(User,CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr w,StringBuilder s,int len);
         [StructLayout(LayoutKind.Sequential)]struct Rect {public int Left,Top,Right,Bottom;}
         public static string ClassName(IntPtr handle){
@@ -270,6 +273,20 @@ namespace Trisolar
             if(m.Msg==0x21){m.Result=new IntPtr(3);return;}
             base.WndProc(ref m);
         }
+        // On classic desktops Explorer can leave our last frame on the empty
+        // WorkerW even after WM_ERASEBKGND. Use the current Windows background.
+        static void RestoreDesktop(IntPtr host)
+        {
+            if(host==IntPtr.Zero||!IsWindow(host))return;
+            if(ClassName(host)=="WorkerW"&&FindWindowEx(host,IntPtr.Zero,null,null)==IntPtr.Zero){
+                IntPtr dc=GetDC(host);
+                if(dc!=IntPtr.Zero){
+                    try{if(PaintDesktop(dc))return;}
+                    finally{ReleaseDC(host,dc);}
+                }
+            }
+            RedrawWindow(host,IntPtr.Zero,IntPtr.Zero,0x5);
+        }
         public void Dispose()
         {
             if(retained!=null){retained.Dispose();retained=null;}
@@ -279,8 +296,11 @@ namespace Trisolar
                 }
                 gl.Dispose();gl=null;
             }else if(World!=null)World.Dispose();
-            if(Handle!=IntPtr.Zero)DestroyHandle();
-            if(Parent!=IntPtr.Zero&&IsWindow(Parent))RedrawWindow(Parent,IntPtr.Zero,IntPtr.Zero,0x5);
+            if(Handle!=IntPtr.Zero){
+                bool attached=Parent!=IntPtr.Zero&&GetParent(Handle)==Parent;
+                DestroyHandle();
+                if(attached)RestoreDesktop(Parent);
+            }
         }
     }
 }

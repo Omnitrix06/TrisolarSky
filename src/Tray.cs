@@ -304,7 +304,7 @@ namespace Trisolar
             Add(items,"桌面被遮挡时暂停",()=>o.PauseCovered=!o.PauseCovered,()=>o.PauseCovered);
             Add(items,"开机自启动（登录后）",()=>AutoStart=!AutoStart,()=>AutoStart);
             items.Add(new ToolStripSeparator());
-            Add(items,"退出并恢复原壁纸",()=>exiting=true);
+            Add(items,"退出并恢复原壁纸").Click+=delegate{exiting=true;};
             menu.Opening+=delegate{PrepareMenu();};
             menu.Opened+=delegate{Reveal(menu.Handle);};
             tray.ContextMenuStrip=menu;
