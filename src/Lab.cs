@@ -135,7 +135,7 @@ sealed partial class Wallpaper {
         void RefreshValues(){
             if(app.surface==null)return;
             Universe u=app.surface.World.U;Flight f=u.F;
-            readout.Text=L("演算年 ","Years ")+u.Years.ToString("F4")+"     "+L("行星半径 ","Radius ")+(f.Radius[3]*Flight.KM).ToString("F0")+" km     "+L("质量 ","Mass ")+(f.M[3]/Flight.EARTH).ToString("F3")+" M⊕\n"+
+            readout.Text=L("演算年 ","Years ")+u.YearText+"     "+L("行星半径 ","Radius ")+(f.Radius[3]*Flight.KM).ToString("F0")+" km     "+L("质量 ","Mass ")+(f.M[3]/Flight.EARTH).ToString("F3")+" M⊕\n"+
               L("最近恒星 ","Nearest ")+(Math.Min(u.Range[0],Math.Min(u.Range[1],u.Range[2]))*Flight.AU).ToString("F5")+" AU     "+L("潮汐比 ","Tidal ratio ")+u.Tide.ToString("G3")+"\n"+
               (opt.NoAudit?"":L("轨道相对能量偏差 ","Relative energy drift ")+f.Error.ToString("E2")+"   "+(u.Custom?"CUSTOM   ":"")+(f.Cage?"CAGE   ":"")+(f.Active?"N-BODY":""));
             var book=app.surface.World.Live.Book;

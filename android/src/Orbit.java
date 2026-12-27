@@ -40,6 +40,22 @@ final class Orbit {
         return (float)(t*t*(3-2*t));
     }
     double temp(){return degree-273.15;}
+    // The sign distinguishes whole days from tenths of a year without allocating a label per frame.
+    static int durationKey(double days){return days<365?(int)days:-(int)round(days*10/365.25);}
+    static String durationText(int key,boolean en){
+        return key<0?(-key/10.)+(en?" yr":" 年"):key+(en?" d":" 日");
+    }
+    long sampledAt=-1;
+    int sampledSerial,sampledTemperature;
+    boolean sampledDead;
+    int displayTemperature(long ms,boolean paused){
+        if(broken)return Integer.MIN_VALUE;
+        if(paused||gone||sampledAt<0||ms<sampledAt||ms-sampledAt>=250||sampledSerial!=serial||sampledDead!=(life>=4)){
+            sampledAt=ms;sampledSerial=serial;sampledDead=life>=4;
+            sampledTemperature=(int)round(temp()*10);
+        }
+        return sampledTemperature;
+    }
     double years(){return time*Flight.YEAR;}
     int age(){return (int)(((life>=4?died:time)-born)*Flight.YEAR);}
     String era(){return broken?state():stable?"恒纪元":"乱纪元";}

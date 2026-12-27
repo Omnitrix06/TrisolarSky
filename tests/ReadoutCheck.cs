@@ -13,6 +13,17 @@ class ReadoutCheck {
         Surface.SetProcessDPIAware();
         var path=new PointF[VelocityTrace.Capacity+1];
         var orbit=new Universe(0,1,0);
+        orbit.Temperature=21.2;orbit.LocalTemperature=12.3;
+        orbit.SampleTemperatures(0,false);
+        orbit.Temperature=35.6;orbit.LocalTemperature=-3.4;
+        orbit.SampleTemperatures(249*TimeSpan.TicksPerMillisecond,false);
+        Check(orbit.DisplayTemperature==212&&orbit.DisplayLocal==123,"early sample");
+        orbit.SampleTemperatures(250*TimeSpan.TicksPerMillisecond,false);
+        Check(orbit.DisplayTemperature==356&&orbit.DisplayLocal==-34,"late sample");
+        orbit.Temperature=17;orbit.Civilization++;
+        orbit.SampleTemperatures(251*TimeSpan.TicksPerMillisecond,false);
+        Check(orbit.DisplayTemperature==170,"new civilization kept previous reading");
+        orbit=new Universe(0,1,0);
         Check(orbit.Trace.Path(0,0,VelocityTrace.Y(orbit.Speed[0].Length),path)==1,"premature history");
         for(int step=1;step<=9000;step++){
             orbit.Advance(Universe.Dt);
@@ -32,11 +43,12 @@ class ReadoutCheck {
                 var h=Field<Hud>(s.World,"hud");
                 s.Frame(now);
                 int first=Revision(h,"graph"),age=Revision(h,"summary"),bars=Revision(h,"velocity");
-                // Intentionally hold wall-clock time constant. Live values must still follow the simulation.
+                int expected=(int)Math.Round(u.Temperature*10),updates=0;
                 double previous=-1;
                 for(int i=0;i<120;i++){
-                    s.World.Advance(1.0/60,false);s.Frame(now);
-                    Check(Field<int>(h,"lastTemperature")==Math.Round(10*u.Temperature),"stale temperature");
+                    s.World.Advance(1.0/60,false);s.Frame(now.AddMilliseconds((i+1)*1000.0/60));
+                    if((i+1)%15==0){expected=(int)Math.Round(10*u.Temperature);updates++;}
+                    Check(Field<int>(h,"lastTemperature")==expected,"temperature cadence");
                     Check(Field<long>(h,"lastAge")==Math.Floor(u.Days),"stale age");
                     double cursor=Field<double>(h,"graphStamp")+Field<float>(h,"graphShift")*VelocityTrace.Window/372;
                     Check(cursor>previous&&Math.Abs(cursor-u.Time)<1e-7,"stale graph");
@@ -49,12 +61,22 @@ class ReadoutCheck {
                 int end=Revision(h,"graph");
                 Check(Revision(h,"summary")-age>90,"held display");
                 Check(s.Composed?end-first>10&&end-first<16&&Revision(h,"velocity")==bars:end-first==120&&Revision(h,"velocity")>bars,"unexpected texture updates");
-                s.Frame(now.AddSeconds(2));
+                u.Temperature=42.3;s.World.Suspended=true;
+                s.Frame(now.AddMilliseconds(2010));
+                Check(Field<int>(h,"lastTemperature")==423,"frozen reading on pause");
                 Check(Revision(h,"graph")==end,"paused redraw");
-                s.World.NewSystem();s.Frame(now);
+                u.Time=1.23/Flight.YEAR;s.Frame(now.AddMilliseconds(2020));
+                Check(Field<long>(h,"lastAge")==12&&u.AgeText=="1.2 年"&&u.Elapsed=="1.2 年","year precision");
+                int same=Revision(h,"summary");
+                u.Time=1.24/Flight.YEAR;s.Frame(now.AddMilliseconds(2030));
+                Check(Revision(h,"summary")==same,"unnecessary year repaint");
+                u.Time=1.26/Flight.YEAR;s.Frame(now.AddMilliseconds(2040));
+                Check(Field<long>(h,"lastAge")==13&&u.AgeText=="1.3 年","year rounding");
+                s.World.Suspended=false;s.World.NewSystem();s.Frame(now.AddMilliseconds(2050));
                 Check(Field<long>(h,"lastAge")==0,"age survived restart");
-                Console.WriteLine("{0}: live display 120/120, graph texture uploads {1}, age updates {2}",
-                    s.Composed?"DComp":"GL",end-first,Revision(h,"summary")-age-1);
+                Check(Field<int>(h,"lastTemperature")==Math.Round(10*s.World.U.Temperature),"stale restart");
+                Console.WriteLine("{0}: speed 120/120, graph texture uploads {1}, temperature samples {2}/2s, years 1.2 -> 1.3",
+                    s.Composed?"DComp":"GL",end-first,updates);
             }
         }
     }

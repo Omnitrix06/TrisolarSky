@@ -50,7 +50,7 @@ final class SkyPaint {
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
-    int ageDays,ageSerial,temperatureTenth;
+    int ageKey,ageSerial,temperatureTenth;
     String clock,date,weekday,age,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
@@ -354,16 +354,16 @@ final class SkyPaint {
             weekday=en?new java.text.SimpleDateFormat("EEEE",java.util.Locale.ENGLISH).format(d):
                 "星期"+"日一二三四五六".charAt(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)-1);
         }
-        // Live readings use the current simulation frame. Only reformat changed digits.
+        // The clock and temperature use independent display cadences.
         if(show(2)){
-            int days=(int)(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
-            if(age==null||ageSerial!=o.serial||ageDays!=days){
-                ageSerial=o.serial;ageDays=days;
-                age=en?"CIV "+o.serial+"   /   "+days+" d":"第 "+o.serial+" 号文明    ·    "+days+" 日";
+            int key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
+            if(age==null||ageSerial!=o.serial||ageKey!=key){
+                ageSerial=o.serial;ageKey=key;
+                age=(en?"CIV "+o.serial+"   /   ":"第 "+o.serial+" 号文明    ·    ")+Orbit.durationText(key,en);
             }
         }
         if(show(5)){
-            int tenth=o.broken?Integer.MIN_VALUE:(int)round(o.temp()*10);
+            int tenth=o.displayTemperature(ms,world.demo<0&&World.paused);
             if(temp==null||temperatureTenth!=tenth){
                 temperatureTenth=tenth;temp=o.broken?"—":tenth/10.+" °C";
             }

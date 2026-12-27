@@ -90,6 +90,24 @@ namespace Trisolar
         }
         public void Dispose(){if(canvas!=null)canvas.Dispose();GL.Free(ref tex);}
     }
+    // The HUD and observatory share readings. Climate and event checks always use the live values.
+    sealed partial class Universe
+    {
+        long sampledAt=-1;
+        int sampledCivilization;
+        bool sampledDead;
+        internal int DisplayTemperature,DisplayLocal;
+        internal void SampleTemperatures(long ticks,bool paused){
+            if(!paused&&!Escape&&sampledAt>=0&&ticks>=sampledAt&&ticks-sampledAt<250*TimeSpan.TicksPerMillisecond
+                &&sampledCivilization==Civilization&&sampledDead==Dead)return;
+            sampledAt=ticks;sampledCivilization=Civilization;sampledDead=Dead;
+            DisplayTemperature=Shattered?int.MinValue:(int)Math.Round(Temperature*10);
+            DisplayLocal=Shattered?int.MinValue:(int)Math.Round(LocalTemperature*10);
+        }
+        internal static string TemperatureText(int tenth){
+            return tenth==int.MinValue?"—":(tenth*.1).ToString("0.0",CultureInfo.InvariantCulture)+" °C";
+        }
+    }
     sealed class Hud:IDisposable
     {
         readonly int w,h;
@@ -103,6 +121,7 @@ namespace Trisolar
         string lastSummary,lastSignal,lastStatus,lastEra,lastCause;
         int lastSerial,lastHost;
         long lastAge=-1;
+        bool lastYears;
         int lastTemperature=int.MinValue;
         readonly float[] spans=new float[3];
         bool velocityReady;
@@ -193,14 +212,15 @@ namespace Trisolar
         void Summary(Universe u,Options o)
         {
             double days=u.Days;
-            bool years=!o.English&&days>=365;
-            long age=u.Dead?-1:years?(long)Math.Round(days*1000/365.25):(long)days;
+            bool years=days>=365;
+            long age=u.Dead?-1:years?(long)Math.Round(days*10/365.25,MidpointRounding.AwayFromZero):(long)days;
             string cause=u.Dead?u.DeathCause:null;
             bool sameLine=lastSummary!=null&&lastSerial==u.Civilization&&lastCause==cause;
-            if(sameLine&&lastAge==age)return;
+            if(sameLine&&lastAge==age&&lastYears==years)return;
             if(!sameLine)lastSummary=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
-            lastSerial=u.Civilization;lastCause=cause;lastAge=age;
-            string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):(o.English?"Survived "+age+" days":"已延续 "+(years?(age*.001).ToString("F3")+" 年":age+" 日"));
+            lastSerial=u.Civilization;lastCause=cause;lastAge=age;lastYears=years;
+            string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):
+                (o.English?"Survived ":"已延续 ")+(years?(age*.1).ToString("F1")+(o.English?" yr":" 年"):age+(o.English?" days":" 日"));
             bool lowerOnly=sameLine&&o.Place.Stacked;
             summary.Paint(g=>{
                 if(!o.Place.Stacked){
@@ -226,7 +246,7 @@ namespace Trisolar
             }
             if(opt.English){
                 title=close?"Civilization lost · "+Terms.Text(u.DeathCause):Terms.Text(u.SkyText);
-                detail="Year "+u.Years.ToString("F3")+"     /     "+u.Temperature.ToString("F1")+" °C     /     "+u.SolarFlux.ToString("G4")+" S⊕";
+                detail="Year "+u.YearText+"     /     "+Universe.TemperatureText(u.DisplayTemperature)+"     /     "+u.SolarFlux.ToString("G4")+" S⊕";
             }
             if(u.F.Cloud!=null){
                 title=(opt.English?Terms.Text(u.Status):u.Status)+(u.F.Consumed?"":opt.English?"   /   Column density":"   /   投影面密度");
@@ -257,10 +277,10 @@ namespace Trisolar
         void Stats(Universe u,Options o)
         {
             if(o.Stats||o.People||o.Weather){
-                int tenth=u.Shattered?int.MinValue:(int)Math.Round(u.Temperature*10);
+                int tenth=u.DisplayTemperature;
                 bool full=lastStatus==null||o.Stats&&(lastEra!=u.Era||lastHost!=u.Host)||o.People&&lastStatus!=u.State;
                 if(full||o.Weather&&lastTemperature!=tenth){
-                    string temperature=u.Shattered?"—":(tenth*.1).ToString("0.0",CultureInfo.InvariantCulture)+" °C";
+                    string temperature=Universe.TemperatureText(tenth);
                     if(full)Status(u,o,temperature);
                     else{
                         float y=(o.Stats?72:30)+(o.People?36:0)-1;
@@ -492,6 +512,7 @@ namespace Trisolar
                 summary.At(demo?center:Px(o,2),demo?next+34*scale:Py(o,2),opacity,o.Magnify(2)*.01f);
             }
             if(o.Minimal&&(!demo||(u.F.Cloud!=null&&!close))){last=u.Time;return;}
+            if(o.Weather||o.English&&o.SkyEvents)u.SampleTemperatures(now.Ticks,paused);
             if(o.SkyEvents){
                 if(lastSignal==null||u.Time<last||(update&&(example>=0||u.F.Cloud!=null||close||u.Time>=nextSignal))){
                     Signal(u,example,close,o);nextSignal=u.Time+.38*Universe.Rate*o.Speed;
@@ -502,7 +523,7 @@ namespace Trisolar
             if(layered!=(Composition.Current!=null)){
                 layered=Composition.Current!=null;velocityReady=false;graphStamp=last=-1;
             }
-            if(last!=u.Time||o.SpeedGraph&&axis==null)
+            if(last!=u.Time||o.SpeedGraph&&axis==null||o.Weather&&lastTemperature!=u.DisplayTemperature)
             {
                 if(o.Bottom)Stats(u,o);
                 last=u.Time;

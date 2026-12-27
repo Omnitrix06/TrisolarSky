@@ -37,6 +37,22 @@ class CoreCheck {
     public static void main(String[] args)throws Exception{
         file=args[0];
         power();
+        verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
+        verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.0 年"),"first year");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.23),false).equals("1.2 年"),"year precision");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.26),true).equals("1.3 yr"),"year rounding");
+        Orbit reading=make(0,1,0);
+        reading.degree=273.15+18.5;
+        verify(reading.displayTemperature(0,false)==185,"initial");
+        reading.degree=273.15-3.4;
+        verify(reading.displayTemperature(249,false)==185&&reading.displayTemperature(250,false)==-34,"cadence");
+        reading.degree=273.15+31;
+        verify(reading.displayTemperature(251,true)==310,"pause");
+        reading.serial++;reading.degree=273.15+29;
+        verify(reading.displayTemperature(252,false)==290,"new civilization");
+        reading.broken=true;
+        verify(reading.displayTemperature(253,false)==Integer.MIN_VALUE,"broken planet");
+        System.out.println("PASS display years and temperature sampling");
         Orbit plot=make(0,1,0);
         float[] lines=new float[Orbit.PLOT*4];
         for(int step=0;step<5500;step++){

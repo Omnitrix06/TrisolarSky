@@ -56,7 +56,7 @@ namespace Trisolar
             foreach(long n in counts.Total)if(n>0)seen++;
             string status=scene.Example>=0?"演示中 · 实况暂停":paused()?"实况暂停":"桌面实况";
             Write(g,en?"Statistics":"现象统计",22,13,130,32,heading,Ink);
-            Write(g,en?"Live   /   "+u.Seed+"   /   "+u.Years.ToString("F4")+" years   /   CIV "+u.Civilization:status+"    /    星系 "+u.Seed+"    /    "+u.Elapsed+"    /    第 "+u.Civilization+" 号文明",22,43,535,26,caption,Soft);
+            Write(g,en?"Live   /   "+u.Seed+"   /   "+u.YearText+" years   /   CIV "+u.Civilization:status+"    /    星系 "+u.Seed+"    /    "+u.Elapsed+"    /    第 "+u.Civilization+" 号文明",22,43,535,26,caption,Soft);
             Write(g,(en?"Observed   ":"本次已观测   ")+seen+" / "+counts.Total.Length+(en?"":" 项"),856,20,244,40,Font,Accent,true);
             using(var panel=new SolidBrush(Color.FromArgb(20,31,47)))
             using(var stripe=new SolidBrush(Color.FromArgb(24,37,54)))

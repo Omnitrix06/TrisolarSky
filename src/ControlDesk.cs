@@ -134,7 +134,7 @@ namespace Trisolar
                 Image old=picture.Image;picture.Image=frame;if(old!=null)old.Dispose();
                 var sc=app.surface.World;
                 string status=app.paused?"暂停":app.hidden?"遮挡暂停":sc.Example>=0?"天象演示":"实况";
-                state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.Years.ToString("F3")+" yr":"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.Elapsed;
+                state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.YearText+" yr":"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.Elapsed;
                 details.Text=Local(Backdrop.Names[opt.Background])+"    /    "+Pixels(app.surface.RenderSize);
                 pause.Text=Local(app.paused?"继续演算":"暂停演算");
                 tour.Text=Local(sc.Example>=0?"回到实况":"轮播全部天象");

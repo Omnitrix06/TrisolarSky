@@ -157,10 +157,11 @@ namespace Trisolar
             }
         }
         static readonly string[] labels={"全球均温","站点温度","大气留存","含水量"};
-        static void Readings(Graphics g,Universe u){
+        void Readings(Graphics g,Universe u){
+            u.SampleTemperatures(DateTime.Now.Ticks,paused());
             TextAt(g,"第 "+u.Civilization+" 号文明   ·   "+u.State,19,306,17,Ink);
             TextAt(g,u.Dead?"毁于"+u.DeathCause:u.Level+"阶段    "+u.AgeText,490,306,15,u.Dead?Gold:Cyan,true);
-            string[] values={u.Temperature.ToString("0.0")+" °C",u.LocalTemperature.ToString("0.0")+" °C",u.Air.ToString("P0"),u.Water.ToString("P0")};
+            string[] values={Universe.TemperatureText(u.DisplayTemperature),Universe.TemperatureText(u.DisplayLocal),u.Air.ToString("P0"),u.Water.ToString("P0")};
             for(int i=0;i<4;i++){
                 TextAt(g,labels[i],19+124*i,338,13,Muted);TextAt(g,u.Shattered?"—":values[i],19+124*i,365,17,Ink);
             }
