@@ -33,10 +33,11 @@ namespace Trisolar
         double k;
         V origin;
         // In a fixed live view, a historical point always has the same screen coordinates.
-        bool FixedView {get{return O.View==0&&Example<0;}}
+        bool CenteredZoom {get{return O.View==AutoFrame.CenteredZoom&&Example<0;}}
+        bool LockedOrigin {get{return (O.View==0&&Example<0)||CenteredZoom;}}
         double Framing(){
             double minimum=U.Mode==1?2.1:1.75;
-            if(FixedView)return minimum;
+            if(LockedOrigin)return minimum;
             if(U.F.Path.Policy!=Evolution.Loop)return U.F.Path.Frame(U.F,minimum);
             for(int i=0;i<4;i++)minimum=Math.Max(minimum,U.P[i].Length);
             return minimum;
@@ -106,10 +107,10 @@ namespace Trisolar
                     else if(U.EndSeconds<6)U.EndSeconds+=seconds;
                 }
                 SkyLayer.Advance(seconds,O);
-                if(O.View==1)angle+=seconds*.042;
+                if(O.View==1||CenteredZoom)angle+=seconds*.042;
             }
             double target=Framing();
-            extent=FixedView?target:extent+(target-extent)*(1-Math.Exp(-seconds*(target>extent?2.7:.25)));
+            extent=LockedOrigin?target:extent+(target-extent)*(1-Math.Exp(-seconds*(target>extent?2.7:.25)));
             zoom+=(O.Zoom-zoom)*smooth;
             azimuth+=(O.Azimuth+angle+(O.View==2?lookX*.60:0)-azimuth)*smooth;
             tilt+=(O.Incline+(O.View==2?lookY*.45:0)-tilt)*smooth;
@@ -124,13 +125,13 @@ namespace Trisolar
         void Camera(double now)
         {
             var centre=U.F.Path.Centre;
-            origin=FixedView||U.F.Path.Policy==Evolution.Loop?new V():new V(centre[0],centre[1],centre[2]);
+            origin=LockedOrigin||U.F.Path.Policy==Evolution.Loop?new V():new V(centre[0],centre[1],centre[2]);
             double inc=U.Mode==1?tilt-.4:tilt;
             right=new V(1,0,0).Rz(-roll).Rx(-inc).Rz(-azimuth);
             down=new V(0,1,0).Rz(-roll).Rx(-inc).Rz(-azimuth);
             front=new V(0,0,1).Rx(-inc).Rz(-azimuth);
             k=Math.Min(w*.366,h*.426)*zoom/extent;
-            if(!FixedView&&!O.Clean && (O.Top||O.Bottom)) {
+            if(!LockedOrigin&&!O.Clean && (O.Top||O.Bottom)) {
                 double bound=.0;
                 for(int i=0;i<4;i++) {
                     V s=Project(U.P[i]);
@@ -141,14 +142,14 @@ namespace Trisolar
                 if(bound>limit)k*=limit/bound;
             }
             k*=O.Magnify(0)*.01;
-            if(!O.FitBodies||FixedView||Example>=0){fit.Reset();return;}
+            if(Example>=0||O.View==0||(!CenteredZoom&&!O.FitBodies)){fit.Reset();return;}
             if(framed!=U.F.Path){fit.Reset();framed=U.F.Path;}
             fit.Begin();
             for(int i=0;i<4;i++)if(i==3?O.Planet:O.Suns){
                 V p=Wide(Split==null?U.P[i]:Split.Location(i));
                 fit.Add((p.X-cx)/w,(p.Y-cy)/h);
             }
-            fit.Fit(now,cx/w,cy/h);
+            fit.Fit(now,cx/w,cy/h,CenteredZoom);
             double wide=1-EndFocus;
             cx+=(float)(fit.X*w*wide);cy+=(float)(fit.Y*h*wide);
             k*=1+(fit.Scale-1)*wide;
@@ -248,7 +249,8 @@ namespace Trisolar
             SyncColors();
             var retained=Composition.Current;
             if(retained==null)SkyLayer.Draw(O);else SkyLayer.Compose(O,retained,now.Ticks);
-            cx=w*O.Pos(0,true)*.001f;cy=h*O.Pos(0,false)*.001f;
+            if(CenteredZoom){cx=w*.5f;cy=h*.5f;}
+            else{cx=w*O.Pos(0,true)*.001f;cy=h*O.Pos(0,false)*.001f;}
             focus=0;Camera(now.Ticks*1e-7);FocusCamera();
             if(ObserveHud&&O.Guide)hud.Grid(cx,cy,O.InfoOpacity*.01f*(1-focus),k);
             if(retained==null)GL.Plus();

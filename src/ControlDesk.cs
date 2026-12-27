@@ -69,7 +69,7 @@ namespace Trisolar
             void Changed(){
                 app.DeskChanged();Sync();
             }
-            void Toggle(Control box,string label,int x,int y,Func<bool> get,Action<bool> set,bool info=false){
+            Switch Toggle(Control box,string label,int x,int y,Func<bool> get,Action<bool> set,bool info=false){
                 var sw=new Switch{Text=Local(label),AccessibleName=label,BackColor=Dark,Bounds=R(x,y,198,36)};
                 box.Controls.Add(sw);
                 sw.CheckedChanged+=delegate{
@@ -78,14 +78,16 @@ namespace Trisolar
                     set(sw.Checked);Changed();
                 };
                 updates.Add(()=>{sw.Checked=(!info||(!opt.Clean&&(!opt.Minimal||label=="时钟"||label=="日期与星期"||label=="文明纪年")))&&get();});
+                return sw;
             }
-            void Slider(Control box,string label,int y,int lo,int hi,Func<int> get,Action<int> set){
+            RangeControl Slider(Control box,string label,int y,int lo,int hi,Func<int> get,Action<int> set){
                 Txt(box,label,0,y,108,31,Soft);
                 var bar=new RangeControl(lo,hi){Accent=Accent,AccessibleName=label,Bounds=R(106,y,234,31)};
                 var number=Txt(box,"",340,y,64,31,Ink,body,true);
                 box.Controls.Add(bar);
                 bar.Edited+=v=>{set(v);Changed();};
                 updates.Add(()=>{int v=get();if(bar.Value!=v)bar.Value=v;number.Text=v+" %";});
+                return bar;
             }
             public ControlDesk(Wallpaper owner)
             {
@@ -279,9 +281,10 @@ namespace Trisolar
                 updates.Add(()=>desc.Text=tips[opt.EvolutionMode]);
                 Toggle(p,en?"Edge tracking":"远距天体指示",0,134,()=>opt.TrackDistant,v=>opt.TrackDistant=v);
                 Toggle(p,en?"Manual restart":"终局后手动重启",206,134,()=>opt.Manual,v=>opt.Manual=v);
-                Toggle(p,en?"Fit all four":"四星自动入镜",0,174,()=>opt.FitBodies,v=>opt.FitBodies=v);
+                var autoFit=Toggle(p,en?"Fit all four":"四星自动入镜",0,174,()=>opt.View==AutoFrame.CenteredZoom||opt.FitBodies,v=>opt.FitBodies=v);
+                updates.Add(()=>autoFit.Enabled=opt.View!=AutoFrame.CenteredZoom);
                 var fitHint=Txt(p,"",210,178,194,27,Soft,caption);
-                updates.Add(()=>fitHint.Text=opt.View==0?(en?"Fixed view stays locked":"固定视角下保持锁定"):opt.FitBodies?(en?"Pan first, then zoom out":"先平移，放不下再拉远"):(en?"↗ outward   ↘ inward":"屏外指示 ↗ 远离 ↘ 靠近"));
+                updates.Add(()=>fitHint.Text=opt.View==AutoFrame.CenteredZoom?(en?"Always on · zoom only":"居中缩放下始终开启"):opt.View==0?(en?"Fixed view stays locked":"固定视角下保持锁定"):opt.FitBodies?(en?"Pan first, then zoom out":"先平移，放不下再拉远"):(en?"↗ outward   ↘ inward":"屏外指示 ↗ 远离 ↘ 靠近"));
                 var range=Btn(p,"",0,215,404,36,app.ShowLab);
                 updates.Add(()=>range.Text=(en?"Observation radius":"观测半径")+"     "+opt.EscapeAU.ToString("F2")+" AU       /       "+(en?"Orbit Lab":"演算实验室"));
                 evolutionStatus=Txt(p,"",0,259,404,32,Accent,caption);
@@ -307,7 +310,7 @@ namespace Trisolar
                 Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,81,404,22,Soft,caption);
                 ChoiceRow(p,104,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
                 var camera=Txt(p,"观测视角",0,142,404,22,Soft,caption);
-                string[] cameraHints=opt.English?new[]{"Fixed center and scale","One turn in 150 s · auto framing","Pointer and auto framing"}:new[]{"锁定中心与比例，旧尾迹保持原位","约 150 秒转一圈，自动取景","随指针转动，自动取景"};
+                string[] cameraHints=opt.English?new[]{"Fixed center and scale","One turn in 150 s · auto framing","Pointer and auto framing","Orbit · fixed center, auto zoom"}:new[]{"锁定中心与比例，旧尾迹保持原位","约 150 秒转一圈，自动取景","随指针转动，自动取景","中心固定，缓慢环绕，自动缩放"};
                 updates.Add(()=>camera.Text=(opt.English?"Camera    ·    ":"观测视角    ·    ")+cameraHints[opt.View]);
                 ChoiceRow(p,165,Views,()=>opt.View,app.SetView);
                 Txt(p,"帧率上限",0,203,404,22,Soft,caption);

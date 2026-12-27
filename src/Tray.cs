@@ -255,7 +255,7 @@ namespace Trisolar
             if(surface!=null)surface.World.ConfigureEvolution();
             if(lab!=null&&!lab.IsDisposed)lab.SyncPolicy();
         }
-        static readonly string[] Views={"固定视角","缓慢环绕","跟随鼠标"};
+        static readonly string[] Views={"固定视角","缓慢环绕","跟随鼠标","居中缩放"};
         void SetView(int index){if(surface!=null)surface.World.FreezeView();o.View=index;}
         void SetMode(int index){if(index!=o.Mode||o.Custom){o.Custom=false;o.Elements="";NewUniverse(index,index==3?Scene.NextEventSeed(0):1);}}
         void ToggleTour(){
@@ -320,7 +320,8 @@ namespace Trisolar
             items.Add(new ToolStripSeparator());
             ResolutionMenu(items);
             Choices(items,"星系演化",EvolutionNames,()=>o.EvolutionMode,SetEvolution);
-            Add(items,"四星自动入镜",()=>o.FitBodies=!o.FitBodies,()=>o.FitBodies);
+            var fit=Add(items,"四星自动入镜",()=>o.FitBodies=!o.FitBodies,()=>o.View==AutoFrame.CenteredZoom||o.FitBodies);
+            updates.Add(()=>fit.Enabled=o.View!=AutoFrame.CenteredZoom);
             Add(items,"远距天体指示",()=>o.TrackDistant=!o.TrackDistant,()=>o.TrackDistant);
             Choices(items,"帧率上限",Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,o.Fps),n=>o.Fps=FrameRates[n]);
             Add(items,"节能分层合成",()=>o.FullRedraw=!o.FullRedraw,()=>!o.FullRedraw);

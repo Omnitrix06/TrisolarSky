@@ -23,6 +23,7 @@ final class LayoutEditor {
         app.preview.getLayoutParams().height=app.dp(Math.min(350,app.getResources().getConfiguration().screenHeightDp* .42f));
         app.preview.requestLayout();
     }
+    boolean pinned(){return group==0&&app.world.view==AutoFrame.CenteredZoom;}
     void show(int selected){
         group=selected;
         SkyPaint art=app.art;
@@ -33,17 +34,18 @@ final class LayoutEditor {
         app.button(header,names[group]+"  ▾",true,()->new AlertDialog.Builder(app)
             .setSingleChoiceItems(names,group,(d,i)->{d.dismiss();show(i);}).show());
         app.button(header,english?"Done":"完成布局",false,()->app.select(0));
-        app.hint(english?"Drag inside the preview. Hidden items stay hidden.":"在预览内拖动定位，十字线标示锚点。隐藏的元素可回桌面页开启。");
+        if(pinned())app.hint(english?"Centered zoom locks position. You can still adjust size.":"居中缩放锁定星系位置，仍可调整大小。");
+        else app.hint(english?"Drag inside the preview. Hidden items stay hidden.":"在预览内拖动定位，十字线标示锚点。隐藏的元素可回桌面页开启。");
         int y=art.top[group];
         if(y<0)y=art.sh>0?Math.round(art.py[group]*100/art.sh):50;
-        app.slider(english?"Horizontal":"水平","placeX"+group,art.left[group],0,100,"%");
-        app.slider(english?"Vertical":"垂直","placeY"+group,y,0,100,"%");
+        if(!pinned())app.slider(english?"Horizontal":"水平","placeX"+group,art.left[group],0,100,"%");
+        if(!pinned())app.slider(english?"Vertical":"垂直","placeY"+group,y,0,100,"%");
         app.slider(english?"Size":"大小","placeSize"+group,art.scale[group],50,160,"%");
         LinearLayout row=app.row(app.panel);
-        app.button(row,english?"Center":"当前居中",false,()->{
+        if(!pinned())app.button(row,english?"Center":"当前居中",false,()->{
             app.prefs.edit().putInt("placeX"+group,50).putInt("placeY"+group,50).apply();apply();
         });
-        app.button(row,english?"Reset item":"重置当前项",false,()->{reset(app.prefs.edit(),group).apply();apply();});
+        app.button(row,english?"Reset item":"重置当前项",false,()->{if(pinned())app.prefs.edit().remove("placeSize0").apply();else reset(app.prefs.edit(),group).apply();apply();});
         app.button(app.row(app.panel),english?"Reset all positions":"恢复全部默认布局",false,()->{
             SharedPreferences.Editor edit=app.prefs.edit();
             for(int i=0;i<NAMES.length;i++)reset(edit,i);
@@ -78,6 +80,7 @@ final class LayoutEditor {
         c.restore();c.drawRect(frame,guide);
     }
     boolean touch(MotionEvent e){
+        if(pinned())return true;
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN)moving=frame.contains(e.getX(),e.getY());
         if(!moving)return true;

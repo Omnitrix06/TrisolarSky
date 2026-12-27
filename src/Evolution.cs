@@ -71,6 +71,7 @@ sealed class Evolution {
 // Screen-space bounds in viewport fractions. Keep a soft margin while moving,
 // and enforce the smaller hard margin even after a dropped frame or fast flyby.
 sealed class AutoFrame {
+    public const int CenteredZoom=3;
     double left,right,top,bottom,stamp;
     public double X,Y,Scale=1;
     public void Begin(){
@@ -82,15 +83,19 @@ sealed class AutoFrame {
     }
     static double Clamp(double x,double lo,double hi){return Math.Max(lo,Math.Min(x,hi));}
     public void Reset(){stamp=0;X=Y=0;Scale=1;}
-    public void Fit(double time,double cx,double cy){
+    public void Fit(double time,double cx,double cy,bool centered=false){
         if(right<left){Reset();return;}
         double dt=stamp==0?10:Clamp(time-stamp,0,.25);stamp=time;
-        double w=Math.Max(1e-9,right-left),h=Math.Max(1e-9,bottom-top);
+        // With a pinned origin each edge must accommodate its farthest projected body.
+        double w=Math.Max(1e-9,centered?2*Math.Max(right,-left):right-left);
+        double h=Math.Max(1e-9,centered?2*Math.Max(bottom,-top):bottom-top);
+        if(centered)X=Y=0;
         double target=Math.Min(1,Math.Min(.82/w,.76/h));
         if(target==1&&Scale==1&&X==0&&Y==0&&left+cx>=.09&&right+cx<=.91&&top+cy>=.12&&bottom+cy<=.88)return;
         Scale+=(target-Scale)*(1-Math.Exp(-dt*(target<Scale?8:1.35)));
         Scale=Math.Min(Scale,Math.Min(.92/w,.88/h));
         if(1-Scale<1e-7)Scale=1;
+        if(centered)return;
         X=Pan(X,dt,cx,left,right,.09,.04);
         Y=Pan(Y,dt,cy,top,bottom,.12,.06);
     }

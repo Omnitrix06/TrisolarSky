@@ -22,8 +22,10 @@ sealed partial class Wallpaper {
             int w=(int)(picture.Image.Width*f),h=(int)(picture.Image.Height*f);
             return new Rectangle((b.Width-w)/2,(b.Height-h)/2,w,h);
         }
+        bool Pinned(int i){return i==0&&opt.View==AutoFrame.CenteredZoom;}
+        int Position(int i,bool horizontal){return Pinned(i)?500:opt.Pos(i,horizontal);}
         Point HandlePoint(int i,Rectangle r){
-            return new Point(r.Left+r.Width*opt.Pos(i,true)/1000,r.Top+r.Height*opt.Pos(i,false)/1000);
+            return new Point(r.Left+r.Width*Position(i,true)/1000,r.Top+r.Height*Position(i,false)/1000);
         }
         void DrawAnchors(object sender,PaintEventArgs e){
             if(Selected!=3)return;
@@ -51,6 +53,7 @@ sealed partial class Wallpaper {
             return Math.Abs(n-500)<10?500:Placement.Clamp(n,30,970);
         }
         void MovePart(Point p){
+            if(Pinned(part))return;
             var r=Viewport();opt.SetPos(part,true,FromPixels(p.X,r.Left,r.Width));
             opt.SetPos(part,false,FromPixels(p.Y,r.Top,r.Height));Changed();
         }
@@ -70,24 +73,27 @@ sealed partial class Wallpaper {
                 updates.Add(()=>{AccentButton(b,n==part);if(!VisiblePart(n)&&part!=n)b.ForeColor=Soft;});
             }
             var pos=Txt(p,"",0,176,400,28,Accent);
-            Slider(p,en?"Horizontal":"水平位置",211,0,100,()=> (opt.Pos(part,true)+5)/10,v=>opt.SetPos(part,true,v*10));
-            Slider(p,en?"Vertical":"垂直位置",252,0,100,()=> (opt.Pos(part,false)+5)/10,v=>opt.SetPos(part,false,v*10));
+            var horizontal=Slider(p,en?"Horizontal":"水平位置",211,0,100,()=> (Position(part,true)+5)/10,v=>opt.SetPos(part,true,v*10));
+            var vertical=Slider(p,en?"Vertical":"垂直位置",252,0,100,()=> (Position(part,false)+5)/10,v=>opt.SetPos(part,false,v*10));
             Slider(p,en?"Size":"大小",293,50,160,()=>opt.Magnify(part),v=>opt.SetSize(part,v));
-            Btn(p,en?"Center X":"水平居中",0,343,130,36,()=>{opt.SetPos(part,true,500);Changed();});
-            Btn(p,en?"Center Y":"垂直居中",137,343,130,36,()=>{opt.SetPos(part,false,500);Changed();});
+            var centerX=Btn(p,en?"Center X":"水平居中",0,343,130,36,()=>{opt.SetPos(part,true,500);Changed();});
+            var centerY=Btn(p,en?"Center Y":"垂直居中",137,343,130,36,()=>{opt.SetPos(part,false,500);Changed();});
             Btn(p,en?"Reset layer":"重置此项",274,343,130,36,()=>{
                 var d=new Options();if(opt.Place.Stacked)d.Arrange(2);
-                opt.SetPos(part,true,d.Pos(part,true));opt.SetPos(part,false,d.Pos(part,false));opt.SetSize(part,100);Changed();
+                if(!Pinned(part)){opt.SetPos(part,true,d.Pos(part,true));opt.SetPos(part,false,d.Pos(part,false));}
+                opt.SetSize(part,100);Changed();
             });
             var note=Txt(p,"",0,392,404,49,Soft,caption);
             Btn(p,en?"Display settings":"桌面元素",0,448,197,36,()=>Page(0));
-            Btn(p,en?"Center system":"星系回到正中",206,448,197,36,()=>{
+            var centerSystem=Btn(p,en?"Center system":"星系回到正中",206,448,197,36,()=>{
                 part=0;opt.SetPos(0,true,500);opt.SetPos(0,false,500);Changed();
             });
             updates.Add(()=>{
                 if(Selected!=3)return;
-                pos.Text=partNames[part]+"     X "+(opt.Pos(part,true)*.1).ToString("0.0")+"%     Y "+(opt.Pos(part,false)*.1).ToString("0.0")+"%";
-                note.Text=VisiblePart(part)?(en?"Guides appear here only. Changes are saved automatically.":"靠近中线自动对齐，设置自动保存。辅助线仅在预览中显示。"):(en?"Hidden on desktop. Enable it in Display to see the result.":"这项已隐藏。可在「桌面元素」打开，或切换到「观测」后预览。");
+                horizontal.Enabled=vertical.Enabled=centerX.Enabled=centerY.Enabled=!Pinned(part);
+                centerSystem.Enabled=!Pinned(0);
+                pos.Text=partNames[part]+"     X "+(Position(part,true)*.1).ToString("0.0")+"%     Y "+(Position(part,false)*.1).ToString("0.0")+"%";
+                note.Text=Pinned(part)?(en?"Centered zoom locks the system to the screen centre. Size remains adjustable.":"居中缩放将星系锁在屏幕正中，可调节大小。切换视角后恢复原位置。"):VisiblePart(part)?(en?"Guides appear here only. Changes are saved automatically.":"靠近中线自动对齐，设置自动保存。辅助线仅在预览中显示。"):(en?"Hidden on desktop. Enable it in Display to see the result.":"这项已隐藏。可在「桌面元素」打开，或切换到「观测」后预览。");
                 picture.Invalidate();
             });
             picture.Paint+=DrawAnchors;

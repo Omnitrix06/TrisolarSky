@@ -307,8 +307,11 @@ public final class Control extends Activity {
         choose(en?"Evolution":"星系演化","evolution",def,en?new String[]{"Novel","Natural","Loop"}:new String[]{"小说模式","自然演化","循环观赏"});
         hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
             new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
-        toggle(en?"Fit all four":"四星自动入镜","fitBodies",1);
-        hint(en?"Pan before zooming out. Fixed view stays locked.":"靠近边缘时先平移，放不下再拉远。固定视角不受影响。");
+        if(world.view==AutoFrame.CenteredZoom)hint(en?"Centered zoom always fits all four bodies.":"居中缩放下始终开启四星自动入镜。");
+        else{
+            toggle(en?"Fit all four":"四星自动入镜","fitBodies",1);
+            hint(en?"Pan before zooming out. Fixed view stays locked.":"靠近边缘时先平移，放不下再拉远。固定视角不受影响。");
+        }
         toggle(en?"Track off-screen bodies":"远距天体指示","beacons",1);
         hint(en?"Distance to barycentre. ↗ outward, ↘ inward.":"屏外标记显示方位和距质心距离。↗ 远离，↘ 靠近。");
         title(en?"Orbit replay · 14 s":"演化预览  ·  每段 14 秒");
@@ -323,10 +326,11 @@ public final class Control extends Activity {
             hint(new String[]{"恒星 1.12 / 0.84 / 1.06，行星 1 地球质量。","假设三颗恒星各 1 个太阳质量，行星 1 个地球质量。","恒星 1.0788 / 0.9092 / 0.1221，行星取比邻星 b 质量下限 1.07。仅参考质量。"}[get("massModel",1)]);
         }
         choose("时间流速","speed",2,new String[]{"0.25 ×","0.5 ×","1 ×","2 ×","4 ×","8 ×","0.002 × 慢放"});
-        choose("观测视角","view",get("rotate",0),en?new String[]{"Fixed","Orbit","Follow touch"}:
-            new String[]{"固定视角","缓慢环绕","跟随触摸"});
+        choose("观测视角","view",get("rotate",0),en?new String[]{"Fixed","Orbit","Follow touch","Centered zoom"}:
+            new String[]{"固定视角","缓慢环绕","跟随触摸","居中缩放"});
         if(world.view==0)hint(en?"Fixed center and scale keep past positions in place.":"锁定中心与比例，旧尾迹保持原位。");
         else if(world.view==1)hint(en?"One turn in 150 s with automatic framing.":"约 150 秒转一圈，自动取景。");
+        else if(world.view==AutoFrame.CenteredZoom)hint(en?"Slow orbit with a fixed centre and automatic zoom.":"两圈固定在屏幕正中，缓慢环绕并自动缩放。");
         else hint("在主屏滑动改变视角，部分桌面会拦截触摸事件。");
         toggle(get("english",0)==1?"Auto close-up":"自动终结特写","endFocus",0);
         LinearLayout views=row(panel);

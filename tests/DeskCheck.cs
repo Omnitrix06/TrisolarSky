@@ -51,6 +51,17 @@ namespace Trisolar
             var fitBox=Find<CheckBox>(desk,"四星自动入镜");
             Verify(fitBox.Checked&&o.FitBodies,"four-body framing default");
             fitBox.Checked=false;Verify(!o.FitBodies&&scene.U==sim,"disable automatic framing");
+            desk.Page(2);
+            Find<Button>(desk,"居中缩放").PerformClick();
+            Verify(o.View==AutoFrame.CenteredZoom&&scene.U==sim&&sim.Time==t,"switch to centered zoom");
+            desk.UpdatePicture(surface.PreviewFrame(testTime));Application.DoEvents();
+            using(var ui=new Bitmap(desk.Width,desk.Height)){
+                desk.DrawToBitmap(ui,new Rectangle(Point.Empty,desk.Size));ui.Save("work/center-settings.png",ImageFormat.Png);
+            }
+            desk.Page(3);Verify(!Find<RangeControl>(desk,"水平位置").Enabled,"system position locked");
+            desk.Page(5);Verify(fitBox.Checked&&!fitBox.Enabled&&!o.FitBodies,"fit temporarily locked");
+            desk.Page(2);Find<Button>(desk,"固定视角").PerformClick();
+            desk.Page(5);Verify(fitBox.Enabled&&!fitBox.Checked&&o.View==0,"restore fit setting");
             fitBox.Checked=true;Verify(o.FitBodies&&scene.U==sim,"enable automatic framing");
             Find<Button>(desk,"自然演化").PerformClick();
             Verify(o.EvolutionMode==Evolution.Natural&&sim.F.Path.Policy==Evolution.Natural&&scene.U==sim,"natural");

@@ -126,6 +126,25 @@ class EvolutionCheck {
                     Check(p.X>=51&&p.X<=1229&&p.Y>=43&&p.Y<=677,"auto framing clipped a body");
             }
             Check(sc.U==live&&!live.Escape,"camera affected solver");
+            o.SetPos(0,true,360);o.SetPos(0,false,620);
+            o.FitBodies=false;sc.FreezeView();o.View=AutoFrame.CenteredZoom;
+            var fields=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var x=typeof(Scene).GetField("cx",fields);var y=typeof(Scene).GetField("cy",fields);
+            var rotation=typeof(Scene).GetField("angle",fields);
+            double minScale=double.MaxValue,maxScale=0;
+            for(int j=0;j<240;j++){
+                sc.Advance(.25,false);s.AllowLayers=j>=120;s.Frame(now.AddSeconds(100+j*.25));
+                Check((float)x.GetValue(sc)==640&&(float)y.GetValue(sc)==360,"reference rings moved");
+                foreach(V p in (V[])star.GetValue(sc))
+                    Check(p.X>=51&&p.X<=1229&&p.Y>=43&&p.Y<=677,"centered zoom clipped a body");
+                double unit=(double)units.GetValue(sc);
+                minScale=Math.Min(minScale,unit);maxScale=Math.Max(maxScale,unit);
+            }
+            Check(maxScale>1.05*minScale&&Math.Abs((double)rotation.GetValue(sc)-2.52)<1e-7,"lost zoom or rotation");
+            Check(sc.U==live&&!live.Escape&&!o.FitBodies&&o.Pos(0,true)==360&&o.Pos(0,false)==620,"view changed settings or orbit");
+            o.View=0;sc.Advance(.1,true);s.Frame(now.AddSeconds(162));
+            Check(Math.Abs((float)x.GetValue(sc)-460.8)<.001&&Math.Abs((float)y.GetValue(sc)-446.4)<.001,"old placement not restored");
+            Console.WriteLine("Centered zoom: 240 frames at (640,360), scale {0:F2} to {1:F2} px/AU",minScale/Flight.AU,maxScale/Flight.AU);
             Console.WriteLine("All four in frame over 240 views, scale {0:F2} px/AU",wideScale/Flight.AU);
             var collision=Start(9,Evolution.Novel);
             collision.Advance(9/Flight.YEAR);

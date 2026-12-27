@@ -68,6 +68,7 @@ final class SkyPaint {
         for(int i=0;i<7;i++){
             px[i]=sw*left[i]*.01f;py[i]=sh*top[i]*.01f;
         }
+        if(world.view==AutoFrame.CenteredZoom&&world.demo<0){px[0]=sw*.5f;py[0]=sh*.5f;}
         if(top[1]<0)py[1]=clock;
         if(top[2]<0)py[2]=py[1]+s*(show(0)?23:0)*scale[1]*.01f+s*(show(1)?42:0)*scale[1]*.01f;
         for(int i=3;i<7;i++)if(top[i]<0)
@@ -326,8 +327,9 @@ final class SkyPaint {
         positions();
         if(world.demo<0){cx=px[0];cy=py[0];}
         double range=o.mode==1?2.12:1.75;
-        if(world.view==0&&world.demo<0){
-            // No translation or rescaling of historical samples in fixed view.
+        boolean centered=world.view==AutoFrame.CenteredZoom&&world.demo<0;
+        if(centered||(world.view==0&&world.demo<0)){
+            // The fixed and centered cameras both observe the system barycentre.
             ox=oy=oz=0;
         }else if(o.f.Path.Policy==Evolution.Loop){
             ox=oy=oz=0;
@@ -340,7 +342,7 @@ final class SkyPaint {
         ca=cos(angle);sa=sin(angle);ct=.645;st=.764;
         if(world.demo<0&&world.touchTilt!=0){ct=cos(.87+world.touchTilt);st=sin(.87+world.touchTilt);}
         ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?scale[0]*.01f:1);
-        if(fitBodies&&world.view!=0&&world.demo<0){
+        if(centered||(fitBodies&&world.view!=0&&world.demo<0)){
             if(framed!=o.f.Path){framing.Reset();framed=o.f.Path;}
             panX=panY=0;lens=1;
             framing.Begin();
@@ -348,7 +350,7 @@ final class SkyPaint {
                 project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);
                 framing.Add((x[j]-cx)/sw,(y[j]-cy)/sh);
             }
-            framing.Fit(ms*.001,cx/sw,cy/sh);
+            framing.Fit(ms*.001,cx/sw,cy/sh,centered);
             double wide=endFocus&&show(15)?1-o.focus():1;
             cx+=framing.X*sw*wide;cy+=framing.Y*sh*wide;
             ratio*=1+(framing.Scale-1)*wide;

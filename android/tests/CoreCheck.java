@@ -114,7 +114,14 @@ class CoreCheck {
         verify(fit.Scale>wide&&fit.Scale<.5,"smooth return");
         for(int j=0;j<900;j++)fit.Fit(1.05+j*.02,.5,.5);
         verify(fit.Scale==1&&fit.X==0&&fit.Y==0,"recover composition");
-        System.out.println("PASS returning star, planet return, policy, host change and automatic framing");
+        fit.Begin();fit.Add(-.53,0);fit.Add(.1,.02);fit.Fit(20,.5,.5);
+        verify(fit.X>0,"pan before switching view");
+        fit.Begin();fit.Add(-.89,-.06);fit.Add(.18,1.2);fit.Fit(20.016,.5,.5,true);
+        verify(fit.X==0&&fit.Y==0&&fit.Scale*1.2<=.4400001&&fit.Scale*.89<=.4600001,"center pinned");
+        double distant=fit.Scale;
+        fit.Begin();fit.Add(-.18,-.2);fit.Add(.1,.3);fit.Fit(20.032,.5,.5,true);
+        verify(fit.X==0&&fit.Y==0&&fit.Scale>distant&&fit.Scale<.5,"centered return");
+        System.out.println("PASS returning star, planet return, policy, host change, automatic framing and centered zoom");
         Orbit cen=new Orbit(new FileInputStream(file),2,1,0,1,null,null,2);
         verify(cen.m[2]==.1221&&cen.m[3]==1.07*Flight.EARTH,"alpha cen");
         Orbit reference=make(0,1,0);

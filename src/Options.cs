@@ -140,7 +140,7 @@ namespace Trisolar
                     Options s=(Options)new XmlSerializer(typeof(Options)).Deserialize(stream);
                     s.Seed=s.Mode==3?Scene.NextEventSeed(0):1;
                     s.UpgradeDisplay=s.LayoutVersion<5;
-                    if(s.View<0||s.View>2)s.View=0;
+                    if(s.View<0||s.View>AutoFrame.CenteredZoom)s.View=0;
                     if(s.EvolutionMode<0||s.EvolutionMode>2)s.EvolutionMode=Evolution.Novel;
                     if(s.Cage)s.EvolutionMode=Evolution.Loop;
                     if(s.LayoutVersion<3)s.Minimal=!s.Clean&&s.Clock&&s.Chronicle;

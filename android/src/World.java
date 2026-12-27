@@ -125,7 +125,7 @@ final class World {
             }
             return;
         }
-        if(view==1)now.angle+=.042*dt;
+        if(view==1||view==AutoFrame.CenteredZoom)now.angle+=.042*dt;
         if(now.f.Active){now.encounter(dt);return;}
         if(now.gone){
             if(manual){if(owner)waiting=true;return;}
