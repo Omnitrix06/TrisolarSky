@@ -183,11 +183,12 @@ namespace Trisolar
                     if((i>=10&&i<20)|| (i>40&&i<=110))g.DrawLine(line,0,-354,0,i%10==0?-344:i%5==0?-348:-352);
                     g.RotateTransform(3);
                 }
-                g.DrawEllipse(line,-74,-74,148,148);
+                float inner=354*.75f/3.5f;
+                g.DrawEllipse(line,-inner,-inner,inner*2,inner*2);
                 line.Color=Color.FromArgb(49,Ice);g.DrawLine(line,-102,0,102,0);
                 g.DrawLine(line,0,-6,0,6);g.DrawEllipse(line,-2,-2,4,4);
                 line.Color=Color.FromArgb(23,Muted);
-                g.DrawEllipse(line,-74,-17,148,34);
+                g.DrawEllipse(line,-inner,-17,inner*2,34);
             }
         }
         void Clock(DateTime now,Options o)
@@ -538,7 +539,11 @@ namespace Trisolar
             }
         }
         bool gridReady,planetReady;
-        public void Grid(float x,float y,float alpha,float zoom){if(!gridReady){orbit.Redraw(Graticule);gridReady=true;}orbit.At(x,y,alpha,zoom);}
+        public void Grid(float x,float y,float alpha,double pixelsPerUnit){
+            if(!gridReady){orbit.Redraw(Graticule);gridReady=true;}
+            // Constant 0.75 and 3.50 AU at the camera's reference plane.
+            orbit.At(x,y,alpha,(float)(3.5*pixelsPerUnit/(Flight.AU*354*scale)));
+        }
         public void Draw(Universe u,Options o,DateTime now,float px,float py,float opacity,float clearance,int example,bool close,int page,bool paused)
         {
             bool demo=example>=0||close;

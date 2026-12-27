@@ -104,7 +104,17 @@ class CoreCheck {
                 verify(v.transfers>=2&&!v.gone,"transfer replay");
             }
         }
-        System.out.println("PASS returning star, planet return, policy, host change and frame scale");
+        AutoFrame fit=new AutoFrame();
+        fit.Begin();fit.Add(-.52,0);fit.Add(.10,.20);fit.Fit(1,.5,.5);
+        verify(fit.X>0&&fit.Scale==1,"pan before zoom");
+        fit.Begin();fit.Add(-6,-1);fit.Add(1,3);fit.Fit(1.016,.5,.5);
+        verify(.5+fit.X-6*fit.Scale>=.039&&.5+fit.X+fit.Scale<=.961&&.5+fit.Y+3*fit.Scale<=.941,"four in frame");
+        double wide=fit.Scale;
+        fit.Begin();fit.Add(-.2,-.2);fit.Add(.2,.2);fit.Fit(1.032,.5,.5);
+        verify(fit.Scale>wide&&fit.Scale<.5,"smooth return");
+        for(int j=0;j<900;j++)fit.Fit(1.05+j*.02,.5,.5);
+        verify(fit.Scale==1&&fit.X==0&&fit.Y==0,"recover composition");
+        System.out.println("PASS returning star, planet return, policy, host change and automatic framing");
         Orbit cen=new Orbit(new FileInputStream(file),2,1,0,1,null,null,2);
         verify(cen.m[2]==.1221&&cen.m[3]==1.07*Flight.EARTH,"alpha cen");
         Orbit reference=make(0,1,0);

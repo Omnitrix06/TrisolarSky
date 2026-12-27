@@ -119,7 +119,9 @@ namespace Trisolar
         {
             O.Azimuth=azimuth;O.Incline=tilt;O.View=0;angle=0;
         }
-        void Camera()
+        readonly AutoFrame fit=new AutoFrame();
+        Evolution framed;
+        void Camera(double now)
         {
             var centre=U.F.Path.Centre;
             origin=FixedView||U.F.Path.Policy==Evolution.Loop?new V():new V(centre[0],centre[1],centre[2]);
@@ -139,6 +141,17 @@ namespace Trisolar
                 if(bound>limit)k*=limit/bound;
             }
             k*=O.Magnify(0)*.01;
+            if(!O.FitBodies||FixedView||Example>=0){fit.Reset();return;}
+            if(framed!=U.F.Path){fit.Reset();framed=U.F.Path;}
+            fit.Begin();
+            for(int i=0;i<4;i++)if(i==3?O.Planet:O.Suns){
+                V p=Wide(Split==null?U.P[i]:Split.Location(i));
+                fit.Add((p.X-cx)/w,(p.Y-cy)/h);
+            }
+            fit.Fit(now,cx/w,cy/h);
+            double wide=1-EndFocus;
+            cx+=(float)(fit.X*w*wide);cy+=(float)(fit.Y*h*wide);
+            k*=1+(fit.Scale-1)*wide;
         }
         V Project(V p){
             V q=Wide(p);
@@ -236,8 +249,8 @@ namespace Trisolar
             var retained=Composition.Current;
             if(retained==null)SkyLayer.Draw(O);else SkyLayer.Compose(O,retained,now.Ticks);
             cx=w*O.Pos(0,true)*.001f;cy=h*O.Pos(0,false)*.001f;
-            focus=0;Camera();FocusCamera();
-            if(ObserveHud&&O.Guide)hud.Grid(cx,cy,O.InfoOpacity*.01f*(1-focus),O.Magnify(0)*.01f);
+            focus=0;Camera(now.Ticks*1e-7);FocusCamera();
+            if(ObserveHud&&O.Guide)hud.Grid(cx,cy,O.InfoOpacity*.01f*(1-focus),k);
             if(retained==null)GL.Plus();
             for(int i=0;i<4;i++){
                 star[i]=Project(Split==null?U.P[i]:Split.Location(i));

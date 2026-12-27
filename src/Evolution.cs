@@ -67,4 +67,38 @@ sealed class Evolution {
         return minimum+extra/(1+extra/1.12);
     }
 }
+
+// Screen-space bounds in viewport fractions. Keep a soft margin while moving,
+// and enforce the smaller hard margin even after a dropped frame or fast flyby.
+sealed class AutoFrame {
+    double left,right,top,bottom,stamp;
+    public double X,Y,Scale=1;
+    public void Begin(){
+        left=top=double.MaxValue;right=bottom=-double.MaxValue;
+    }
+    public void Add(double x,double y){
+        left=Math.Min(left,x);right=Math.Max(right,x);
+        top=Math.Min(top,y);bottom=Math.Max(bottom,y);
+    }
+    static double Clamp(double x,double lo,double hi){return Math.Max(lo,Math.Min(x,hi));}
+    public void Reset(){stamp=0;X=Y=0;Scale=1;}
+    public void Fit(double time,double cx,double cy){
+        if(right<left){Reset();return;}
+        double dt=stamp==0?10:Clamp(time-stamp,0,.25);stamp=time;
+        double w=Math.Max(1e-9,right-left),h=Math.Max(1e-9,bottom-top);
+        double target=Math.Min(1,Math.Min(.82/w,.76/h));
+        if(target==1&&Scale==1&&X==0&&Y==0&&left+cx>=.09&&right+cx<=.91&&top+cy>=.12&&bottom+cy<=.88)return;
+        Scale+=(target-Scale)*(1-Math.Exp(-dt*(target<Scale?8:1.35)));
+        Scale=Math.Min(Scale,Math.Min(.92/w,.88/h));
+        if(1-Scale<1e-7)Scale=1;
+        X=Pan(X,dt,cx,left,right,.09,.04);
+        Y=Pan(Y,dt,cy,top,bottom,.12,.06);
+    }
+    double Pan(double shift,double dt,double anchor,double lo,double hi,double pad,double edge){
+        double a=pad-anchor-lo*Scale,b=1-pad-anchor-hi*Scale;
+        double goal=a>b?(a+b)*.5:Clamp(0,a,b);
+        shift+=(goal-shift)*(1-Math.Exp(-dt*(Math.Abs(goal)>Math.Abs(shift)?8:1.8)));
+        return Clamp(Math.Abs(shift)<1e-7?0:shift,a+edge-pad,b+pad-edge);
+    }
+}
 }

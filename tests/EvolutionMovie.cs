@@ -83,7 +83,7 @@ class EvolutionMovie {
                 encoder.Start();
             }
             for(int n=0;n<4;n++){
-                var o=new Options{Mode=2,MassModel=1,EvolutionMode=n==3?Evolution.Novel:Evolution.Natural,Seed=seeds[n],View=n==1||n==3?2:0,Azimuth=new double[]{1.50,-.6,-.05,-.5}[n],Incline=n==1?.44:.72,
+                var o=new Options{Mode=2,MassModel=1,FitBodies=false,EvolutionMode=n==3?Evolution.Novel:Evolution.Natural,Seed=seeds[n],View=n==1||n==3?2:0,Azimuth=new double[]{1.50,-.6,-.05,-.5}[n],Incline=n==1?.44:.72,
                     Clock=false,Date=false,Stats=false,People=false,Chronicle=false,Weather=false,SpeedGraph=false,SpeedBars=false,SkyEvents=false,EventLines=false,
                     StarNames=true,Guide=true,Marker=true,Halos=true,Trails=1,SkyLight=92,Zoom=new double[]{.58,1.62,.68,1.02}[n],InfoOpacity=100};
                 o.NormalizeDisplay(false);o.InitTails();o.SetAllLengths(3);

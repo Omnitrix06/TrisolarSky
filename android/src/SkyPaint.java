@@ -25,7 +25,9 @@ final class SkyPaint {
     final int[] length=new int[4],width=new int[4],luma=new int[4],hue=new int[4],fade=new int[4];
     int mask,opacity,stars,light,density,drift,background=-1,detail;
     int backdropKey,clockPosition,solid;
-    boolean blink,fit,en,minimal,compact,audit,clean,beacons;
+    boolean blink,fit,en,minimal,compact,audit,clean,beacons,fitBodies;
+    final AutoFrame framing=new AutoFrame();
+    Evolution framed;
     double ox,oy,oz;
     final int[] flagKeys={-1,-1,-1,-1};
     final String[] flags=new String[4];
@@ -89,7 +91,7 @@ final class SkyPaint {
         mask=world.get("elements",World.DEFAULT);
         clockPosition=world.get("clockPosition",22);
         if(clean)mask&=0xe000;
-        beacons=world.on("beacons");java.util.Arrays.fill(flagKeys,-1);
+        fitBodies=world.on("fitBodies");beacons=world.on("beacons");java.util.Arrays.fill(flagKeys,-1);
         opacity=world.get("opacity",100);stars=world.get("density",70);
         light=world.get("light",100);density=world.get("starLight",70);
         drift=world.get("drift",15);blink=world.on("blink");fit=world.get("fit",0)==1;
@@ -338,10 +340,23 @@ final class SkyPaint {
         ca=cos(angle);sa=sin(angle);ct=.645;st=.764;
         if(world.demo<0&&world.touchTilt!=0){ct=cos(.87+world.touchTilt);st=sin(.87+world.touchTilt);}
         ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?scale[0]*.01f:1);
+        if(fitBodies&&world.view!=0&&world.demo<0){
+            if(framed!=o.f.Path){framing.Reset();framed=o.f.Path;}
+            panX=panY=0;lens=1;
+            framing.Begin();
+            for(int j=0;j<4;j++)if(show(j==3?15:14)){
+                project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);
+                framing.Add((x[j]-cx)/sw,(y[j]-cy)/sh);
+            }
+            framing.Fit(ms*.001,cx/sw,cy/sh);
+            double wide=endFocus&&show(15)?1-o.focus():1;
+            cx+=framing.X*sw*wide;cy+=framing.Y*sh*wide;
+            ratio*=1+(framing.Scale-1)*wide;
+        }else framing.Reset();
         track(o);
         if(show(10)){
             tint(ICE,(int)(opacity*.40*(1-focus)));paint.setStrokeWidth(max(.55f,s*.52f));paint.setStyle(Paint.Style.STROKE);
-            c.drawCircle(cx,cy,ratio*1.65f,paint);c.drawCircle(cx,cy,ratio*.32f,paint);
+            c.drawCircle(cx,cy,ratio*1.40f,paint);c.drawCircle(cx,cy,ratio*.30f,paint);
             c.drawLine(cx-ratio*.39f,cy,cx+ratio*.39f,cy,paint);paint.setStyle(Paint.Style.FILL);
         }
         for(int j=0;j<4;j++){

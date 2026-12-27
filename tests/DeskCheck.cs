@@ -48,6 +48,10 @@ namespace Trisolar
                     ui.Save("work/control"+i+".png",ImageFormat.Png);
                 }
             }
+            var fitBox=Find<CheckBox>(desk,"四星自动入镜");
+            Verify(fitBox.Checked&&o.FitBodies,"four-body framing default");
+            fitBox.Checked=false;Verify(!o.FitBodies&&scene.U==sim,"disable automatic framing");
+            fitBox.Checked=true;Verify(o.FitBodies&&scene.U==sim,"enable automatic framing");
             Find<Button>(desk,"自然演化").PerformClick();
             Verify(o.EvolutionMode==Evolution.Natural&&sim.F.Path.Policy==Evolution.Natural&&scene.U==sim,"natural");
             Find<Button>(desk,"循环观赏").PerformClick();

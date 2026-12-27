@@ -279,7 +279,9 @@ namespace Trisolar
                 updates.Add(()=>desc.Text=tips[opt.EvolutionMode]);
                 Toggle(p,en?"Edge tracking":"远距天体指示",0,134,()=>opt.TrackDistant,v=>opt.TrackDistant=v);
                 Toggle(p,en?"Manual restart":"终局后手动重启",206,134,()=>opt.Manual,v=>opt.Manual=v);
-                Txt(p,en?"Off-screen tags show direction and barycentric distance. ↗ out, ↘ back.":"屏外标记显示方位与距质心距离。↗ 远离，↘ 靠近。",0,175,404,28,Soft,caption);
+                Toggle(p,en?"Fit all four":"四星自动入镜",0,174,()=>opt.FitBodies,v=>opt.FitBodies=v);
+                var fitHint=Txt(p,"",210,178,194,27,Soft,caption);
+                updates.Add(()=>fitHint.Text=opt.View==0?(en?"Fixed view stays locked":"固定视角下保持锁定"):opt.FitBodies?(en?"Pan first, then zoom out":"先平移，放不下再拉远"):(en?"↗ outward   ↘ inward":"屏外指示 ↗ 远离 ↘ 靠近"));
                 var range=Btn(p,"",0,215,404,36,app.ShowLab);
                 updates.Add(()=>range.Text=(en?"Observation radius":"观测半径")+"     "+opt.EscapeAU.ToString("F2")+" AU       /       "+(en?"Orbit Lab":"演算实验室"));
                 evolutionStatus=Txt(p,"",0,259,404,32,Accent,caption);

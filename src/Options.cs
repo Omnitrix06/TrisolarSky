@@ -116,7 +116,7 @@ namespace Trisolar
         // Zero tracks the primary monitor. Other choices store the longer edge in pixels.
         public int RenderEdge;
         public int EvolutionMode;
-        public bool TrackDistant=true;
+        public bool TrackDistant=true,FitBodies=true;
         public bool Cage,Manual,Minimal=true,English,Custom,Quick,NoAudit,HideLoading=true;
         public double EscapeAU=10.75,LightA=1,LightB=1,LightC=1;
         public string Elements="";

@@ -307,6 +307,8 @@ public final class Control extends Activity {
         choose(en?"Evolution":"星系演化","evolution",def,en?new String[]{"Novel","Natural","Loop"}:new String[]{"小说模式","自然演化","循环观赏"});
         hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
             new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
+        toggle(en?"Fit all four":"四星自动入镜","fitBodies",1);
+        hint(en?"Pan before zooming out. Fixed view stays locked.":"靠近边缘时先平移，放不下再拉远。固定视角不受影响。");
         toggle(en?"Track off-screen bodies":"远距天体指示","beacons",1);
         hint(en?"Distance to barycentre. ↗ outward, ↘ inward.":"屏外标记显示方位和距质心距离。↗ 远离，↘ 靠近。");
         title(en?"Orbit replay · 14 s":"演化预览  ·  每段 14 秒");

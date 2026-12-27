@@ -320,6 +320,7 @@ namespace Trisolar
             items.Add(new ToolStripSeparator());
             ResolutionMenu(items);
             Choices(items,"星系演化",EvolutionNames,()=>o.EvolutionMode,SetEvolution);
+            Add(items,"四星自动入镜",()=>o.FitBodies=!o.FitBodies,()=>o.FitBodies);
             Add(items,"远距天体指示",()=>o.TrackDistant=!o.TrackDistant,()=>o.TrackDistant);
             Choices(items,"帧率上限",Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,o.Fps),n=>o.Fps=FrameRates[n]);
             Add(items,"节能分层合成",()=>o.FullRedraw=!o.FullRedraw,()=>!o.FullRedraw);

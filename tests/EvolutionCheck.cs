@@ -107,10 +107,29 @@ class EvolutionCheck {
             sc.U.Advance(27/Flight.YEAR);sc.Advance(1,true);
             var info=typeof(Scene).GetField("hud",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
             var hud=(Hud)info.GetValue(sc);
+            Check(o.FitBodies,"auto framing not enabled");
+            var star=typeof(Scene).GetField("star",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            var units=typeof(Scene).GetField("k",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            using(var img=s.Capture(now))img.Save("work/all-four.png");
+            double wideScale=(double)units.GetValue(sc);
+            Check(hud.VisibleFlags==0,"not all bodies visible");
+            o.FitBodies=false;sc.Refresh();
             using(var img=s.Capture(now))img.Save("work/edge.png");
+            Check((double)units.GetValue(sc)>wideScale,"auto frame did not widen");
             Check(hud.VisibleFlags>=1,"missing off-screen tag");
             o.TrackDistant=false;sc.Refresh();s.Frame(now);
             Check(hud.VisibleFlags==0,"tag ignored option");
+            o.FitBodies=true;o.TrackDistant=true;sc.Refresh();
+            for(int j=0;j<240;j++){
+                o.View=1;sc.Advance(.4,false);s.AllowLayers=j>=120;s.Frame(now.AddSeconds(j*.4));
+                foreach(V p in (V[])star.GetValue(sc))
+                    Check(p.X>=51&&p.X<=1229&&p.Y>=43&&p.Y<=677,"auto framing clipped a body");
+            }
+            Check(sc.U==live&&!live.Escape,"camera affected solver");
+            Console.WriteLine("All four in frame over 240 views, scale {0:F2} px/AU",wideScale/Flight.AU);
+            var collision=Start(9,Evolution.Novel);
+            collision.Advance(9/Flight.YEAR);
+            Check(collision.F.Collision&&collision.Counts.Total[EventCounts.CRASH]==1&&Math.Abs(collision.Years-8.194707)<1e-5,"stellar contact");
         }
         Console.WriteLine("PASS evolution policies, previews, markers, death and rebirth");
     }
