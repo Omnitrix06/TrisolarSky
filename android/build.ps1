@@ -5,8 +5,9 @@ Set-Location -LiteralPath $root
 $local=Join-Path $env:LOCALAPPDATA 'TrisolarBuild'
 if(!$Sdk){$Sdk="$local\sdk"}
 if(!$Jdk){$Jdk="$local\jdk"}
-$bt="$Sdk\build-tools\35.0.0"
-$jar="$Sdk\platforms\android-35\android.jar"
+$bt="$Sdk\build-tools\37.0.0"
+$jar="$Sdk\platforms\android-37.0\android.jar"
+if(!(Test-Path -LiteralPath $jar)){$jar="$Sdk\platforms\android-37\android.jar"}
 $w="$local\output19"
 $jdkBin="$Jdk\bin"
 New-Item -ItemType Directory -Path "$w\gen","$w\res\drawable-nodpi","$w\assets","$w\dex","$w\checks","$local\release","$root\dist" -Force|Out-Null
@@ -27,9 +28,16 @@ Invoke-BuildStep "$bt\aapt2.exe" link -o "$w\base.apk" -I $jar --manifest "$w\An
 $sources=@((Get-ChildItem -LiteralPath 'android\src',"$w\gen" -Filter '*.java' -Recurse).FullName)
 $classes=Join-Path $w ('classes-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $classes | Out-Null
-Invoke-BuildStep "$jdkBin\javac.exe" "-J-XX:ActiveProcessorCount=4" -encoding UTF-8 --release 8 -classpath $jar "-g:none" -d $classes @sources
-Invoke-BuildStep "$jdkBin\jar.exe" cf "$w\classes.jar" -C $classes .
-Invoke-BuildStep "$jdkBin\java.exe" "-XX:ActiveProcessorCount=4" -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 23 --lib $jar --output "$w\dex" "$w\classes.jar"
+try {
+    Invoke-BuildStep "$jdkBin\javac.exe" "-J-XX:ActiveProcessorCount=4" -encoding UTF-8 --release 8 -classpath $jar "-g:none" -d $classes @sources
+    Invoke-BuildStep "$jdkBin\jar.exe" cf "$w\classes.jar" -C $classes .
+} finally {
+    $dir=Get-Item -LiteralPath $classes
+    if($dir.Parent.FullName -eq (Get-Item -LiteralPath $w).FullName -and $dir.Name -match '^classes-[0-9a-f]{32}$' -and !($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+        Remove-Item -LiteralPath $dir.FullName -Recurse
+    }
+}
+Invoke-BuildStep "$jdkBin\java.exe" "-XX:ActiveProcessorCount=4" -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 31 --lib $jar --output "$w\dex" "$w\classes.jar"
 Invoke-BuildStep "$jdkBin\jar.exe" uf "$w\base.apk" -C "$w\dex" classes.dex
 Invoke-BuildStep "$bt\zipalign.exe" -f 4 "$w\base.apk" "$w\aligned.apk"
 $key="$local\release\sky.p12"

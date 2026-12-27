@@ -5,8 +5,38 @@ class CoreCheck {
     static String file;
     static Orbit make(int mode,int seed,double time)throws Exception{return new Orbit(new FileInputStream(file),mode,seed,time);}
     static void verify(boolean b,String s){if(!b)throw new AssertionError(s);}
+    static void power()throws Exception{
+        for(int mode=0;mode<3;mode++){
+            verify(RunPolicy.state(true,true,true,false,true,mode,false)==RunPolicy.DRAW,"visible");
+            verify(RunPolicy.state(true,false,true,true,true,mode,false)==RunPolicy.OFF,"hidden preview");
+            for(int flags=0;flags<4;flags++)
+                verify(RunPolicy.state((flags&1)!=0,(flags&2)!=0,false,false,true,mode,false)==RunPolicy.OFF,"screen off");
+        }
+        verify(RunPolicy.state(true,false,true,false,true,0,false)==RunPolicy.COMPUTE,"background orbit");
+        verify(RunPolicy.state(true,false,true,false,true,0,true)==RunPolicy.OFF,"manual pause");
+        verify(RunPolicy.state(true,false,true,false,true,1,false)==RunPolicy.HOLD,"warm pause");
+        verify(RunPolicy.state(true,false,true,false,true,2,false)==RunPolicy.COOL,"release");
+        verify(RunPolicy.state(false,false,true,false,true,1,false)==RunPolicy.OFF,"lost surface");
+        verify(RunPolicy.fps(60,true,false)==15&&RunPolicy.fps(10,true,false)==10&&RunPolicy.fps(60,false,true)==24,"saver");
+        for(int fps:new int[]{10,15,24,30,60}){
+            RunPolicy cadence=new RunPolicy();long now=1000;
+            for(int i=0;i<fps*10;i++)now=cadence.schedule(now,now+3,fps);
+            verify(Math.abs(now-11000)<=1,"cadence "+fps);
+        }
+        for(int n:new int[]{1,6,16,31,90}){
+            int samples=Orbit.trailSamples(n);
+            verify(samples<=Orbit.CAP&&Math.abs((samples-1)*Orbit.SAMPLE*Orbit.DT/Orbit.RATE-n)<.095,"trail duration");
+        }
+        Orbit a=make(0,1,0),b=make(0,1,0);
+        for(int i=0;i<600;i++)a.advance(Orbit.RATE/60);
+        for(int i=0;i<80;i++)b.advance(Orbit.RATE/8);
+        verify(a.time==b.time&&Arrays.equals(a.p,b.p)&&Arrays.equals(a.grid.Temp,b.grid.Temp)&&
+            Arrays.equals(a.counts.Total,b.counts.Total),"hidden batch changed trajectory");
+        System.out.println("PASS visibility, sleep, battery saver, frame cadence, trail duration and batched physics");
+    }
     public static void main(String[] args)throws Exception{
         file=args[0];
+        power();
         for(int n=0;n<10;n++){
             Orbit o=make(2,Seeds.ID[n],Seeds.START[n]);
             for(int step=0;step<18000&&!o.hit(n)&&!o.gone;step++){

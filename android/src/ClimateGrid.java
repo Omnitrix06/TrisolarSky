@@ -20,20 +20,26 @@ final class ClimateGrid {
     }
     public void Orient(double time,double ax,double ay,double az,double bx,double by,double bz,double cx,double cy,double cz){
         Spin=2*Math.PI*time/Day+.42;
-        Sun(0,ax,ay,az);Sun(3,bx,by,bz);Sun(6,cx,cy,cz);
+        double c=Math.cos(Spin),s=Math.sin(Spin);
+        Sun(0,ax,ay,az,c,s);Sun(3,bx,by,bz,c,s);Sun(6,cx,cy,cz,c,s);
     }
-    void Sun(int j,double x,double y,double z){
-        double b=y*Math.cos(Obliquity)+z*Math.sin(Obliquity);
-        Light[j]=x*Math.cos(Spin)+b*Math.sin(Spin);
-        Light[j+1]=b*Math.cos(Spin)-x*Math.sin(Spin);
-        Light[j+2]=z*Math.cos(Obliquity)-y*Math.sin(Obliquity);
+    static final double tiltCos=Math.cos(Obliquity),tiltSin=Math.sin(Obliquity);
+    void Sun(int j,double x,double y,double z,double c,double s){
+        double b=y*tiltCos+z*tiltSin;
+        Light[j]=x*c+b*s;
+        Light[j+1]=b*c-x*s;
+        Light[j+2]=z*tiltCos-y*tiltSin;
     }
     public void Step(double dt,double bulk,double air){
         double exchange=6+8*air,emiss=5.670374419e-8*(1-.39*air);
         Min=1e6;Max=0;Habitable=0;
+        double ax=Light[0],ay=Light[1],az=Light[2],bx=Light[3],by=Light[4],bz=Light[5],cx=Light[6],cy=Light[7],cz=Light[8];
         for(int i=0;i<Temp.length;i++){
             double x=Nx[i],y=Ny[i],z=Nz[i],flux=0;
-            for(int j=0;j<9;j+=3)flux+=Math.max(0.0,x*Light[j]+y*Light[j+1]+z*Light[j+2]);
+            double a=x*ax+y*ay+z*az,b=x*bx+y*by+z*bz,c=x*cx+y*cy+z*cz;
+            if(a>0)flux+=a;
+            if(b>0)flux+=b;
+            if(c>0)flux+=c;
             double t=Temp[i],cool=emiss*t*t*t;
             double albedo=.30+.17*Math.min(1.0,Math.max(0.0,(275-t)/50));
             double net=1361*(1-albedo)*flux-cool*t+(bulk-t)*exchange;

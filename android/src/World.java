@@ -22,9 +22,10 @@ final class World {
     static boolean waiting;
     final boolean owner;
     Orbit now,live;
-    int mode,generation,delay,demo=-1,config;
+    int mode,generation,fps,demo=-1,config,view;
     double speed,clock,freeze;
-    boolean cycle,hit,rotate,previewFocus;
+    boolean cycle,hit,manual,previewFocus;
+    double touchAngle,touchTilt;
 
     static SharedPreferences settings(Context c){return c.getSharedPreferences("sky",0);}
     World(Context c,boolean real){
@@ -53,8 +54,9 @@ final class World {
         catch(IOException ex){throw new IllegalStateException(ex);}
     }
     void configure(){
-        delay=Math.round(1000f/FPS[get("fps",3)]);speed=SPEED[get("speed",2)];
-        rotate=get("rotate",0)!=0;
+        fps=FPS[get("fps",3)];speed=SPEED[get("speed",2)];
+        view=get("view",get("rotate",0));manual=get("manual",0)!=0;
+        if(view!=2){touchAngle=touchTilt=0;}
         if(now!=null&&mode==get("mode",0)&&generation==selection&&config==get("config",0)){
             Orbit u=demo<0?now:live;u.f.Cage=get("cage",0)==1;u.f.Range=get("range",1075)/250.;
             if(u.mode<2||u.seed!=9004||u.custom)for(int i=0;i<3;i++)u.f.Lum[i]=get("L"+i,100)*.01;
@@ -96,10 +98,10 @@ final class World {
             }
             return;
         }
-        if(rotate)now.angle+=.042*dt;
+        if(view==1)now.angle+=.042*dt;
         if(now.f.Active){now.encounter(dt);return;}
         if(now.gone){
-            if(get("manual",0)!=0){if(owner)waiting=true;return;}
+            if(manual){if(owner)waiting=true;return;}
             now.ending+=dt;
             if(now.ending>=(now.broken&&get("endFocus",0)!=0?1.15:.54)){
                 now=create(mode,now.next(),0,now.serial+1);

@@ -19,13 +19,27 @@ final class SkyPaint {
     final int[] bodies=new int[4];
     final RadialGradient[] halos=new RadialGradient[4];
     final float[] x=new float[4],y=new float[4],radius={4.6f,3.6f,4.1f,2.6f};
-    final float[] points=new float[3600];
+    float[] points,starXY;
+    short[] order;
+    float starW,starH;
     final int[] length=new int[4],width=new int[4],luma=new int[4],hue=new int[4],fade=new int[4];
     int mask,opacity,stars,light,density,drift,background=-1,detail;
-    int backdropKey,clockPosition;
+    int backdropKey,clockPosition,solid;
     boolean blink,fit,en,minimal,compact,audit,clean;
-    int infoX,infoY,infoSize,clockX,clockSize,systemX,systemY,systemSize;
+    final int[] left=new int[7],top=new int[7],scale=new int[7];
+    final float[] px=new float[7],py=new float[7];
+    int infoX,infoY,infoSize;
     Bitmap sky,globe;
+    // Immutable software bitmap, shared only while a preview and the wallpaper
+    // use exactly the same image. No bitmap remains cached without an owner.
+    static final class Plate {
+        final int bg,quality,id;
+        final Bitmap pixels;
+        int users;
+        Plate(int b,int q,int i,Bitmap image){bg=b;quality=q;id=i;pixels=image;}
+    }
+    static Plate shared;
+    Plate plate;
     boolean endFocus;
     FieldMap map;
     Orbit plotted;
@@ -34,27 +48,39 @@ final class SkyPaint {
     float focus,panX,panY,lens;
     final float[] wideX=new float[4],wideY=new float[4];
     float sw,sh,s,cx,cy,ratio;
-    double ca,sa;
+    double ca,sa,ct,st;
     long minute=-1,labels=-1;
     String clock,date,weekday,age,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
-        Random rng=new Random(398);
-        for(int i=0;i<points.length;i++)points[i]=rng.nextFloat();
         configure();
     }
     boolean show(int i){return (mask&(1<<i))!=0&&(!compact||i<=2||i>=13);}
-    float clockY(){return max(45*s,sh*(clockPosition-(sw>sh?7:0))*.01f);}
+    void positions(){
+        float clock=max(45*s,sh*(clockPosition-(sw>sh?7:0))*.01f);
+        for(int i=0;i<7;i++){
+            px[i]=sw*left[i]*.01f;py[i]=sh*top[i]*.01f;
+        }
+        if(top[1]<0)py[1]=clock;
+        if(top[2]<0)py[2]=py[1]+s*(show(0)?23:0)*scale[1]*.01f+s*(show(1)?42:0)*scale[1]*.01f;
+        for(int i=3;i<7;i++)if(top[i]<0)
+            py[i]=sh*(.766f+infoY*.01f)+s*infoSize*.01f*(i==3?0:i==4?20:i==5?56:78);
+    }
     boolean clockAt(float px,float py){
-        float k=s*clockSize*.01f;
-        return k>0&&show(0)&&abs(px-cx-sw*clockX*.01f)<70*k&&abs(py-clockY()+15*k)<26*k;
+        float k=s*scale[1]*.01f;
+        return k>0&&show(0)&&abs(px-this.px[1])<70*k&&abs(py-this.py[1]+15*k)<26*k;
     }
     void configure(){
         endFocus=world.get("endFocus",0)!=0;en=world.get("english",0)==1;minimal=world.on("minimal");audit=world.on("audit");
         clean=world.get("clean",0)==1;
-        systemX=world.get("systemX",50);systemY=world.get("systemY",50);systemSize=world.get("systemSize",100);
         infoX=world.get("hudX",0);infoY=world.get("hudY",0);infoSize=world.get("hudSize",100);
-        clockX=world.get("clockX",0);clockSize=world.get("clockSize",100);minute=-1;
+        int clockX=world.get("clockX",0),clockSize=world.get("clockSize",100);
+        for(int i=0;i<7;i++){
+            left[i]=world.get("placeX"+i,i==0?world.get("systemX",50):50+(i<=2?clockX:infoX));
+            top[i]=world.get("placeY"+i,i==0?world.get("systemY",50):-1);
+            scale[i]=world.get("placeSize"+i,i==0?world.get("systemSize",100):i<=2?clockSize:infoSize);
+        }
+        minute=-1;solid=world.get("solid",0);
         mask=world.get("elements",World.DEFAULT);
         clockPosition=world.get("clockPosition",22);
         if(clean)mask&=0xe000;
@@ -64,17 +90,31 @@ final class SkyPaint {
         int key=world.get("imageId",0),bg=world.get("bg",0),quality=world.get("quality",0);
         if(background!=bg||detail!=quality||backdropKey!=key){
             close();background=bg;detail=quality;backdropKey=key;
-            if(bg!=4)try{sky=decode(bg);}
-            catch(Exception | OutOfMemoryError failure){try{sky=decode(1);}catch(Exception | OutOfMemoryError ignored){}}
+            if(bg!=4){
+                if(shared!=null&&shared.bg==bg&&shared.quality==quality&&shared.id==key)plate=shared;
+                else try{plate=shared=new Plate(bg,quality,key,decode(bg));}
+                catch(Exception | OutOfMemoryError failure){
+                    try{plate=new Plate(1,quality,0,decode(1));}catch(Exception | OutOfMemoryError ignored){}
+                }
+                if(plate!=null){plate.users++;sky=plate.pixels;}
+            }
+        }
+        int count=density>0?min(1200,stars*8):0;
+        if(count==0){points=starXY=null;order=null;}
+        else if(order==null||order.length!=count){
+            order=new short[count];starXY=new float[2*count];
+            points=new float[3*count];Random rng=new Random(398);
+            for(int i=0;i<points.length;i++)points[i]=rng.nextFloat();
         }
         for(int j=0;j<4;j++){
             int rgb=world.get("body"+j,COLORS[j]);
-            if(rgb!=bodies[j]){
-                bodies[j]=rgb;
+            if(!show(13))halos[j]=null;
+            else if(rgb!=bodies[j]||halos[j]==null){
                 int c=rgb&0xffffff;
                 halos[j]=new RadialGradient(0,0,1,new int[]{rgb,c|0xfe000000,c|0x63000000,c|0x20000000,c},
                     new float[]{0,.054f,.14f,.42f,1},Shader.TileMode.CLAMP);
             }
+            bodies[j]=rgb;
             length[j]=world.get("show"+j,0)==1?world.get("length"+j,16):0;
             width[j]=world.get("width"+j,100);luma[j]=world.get("luma"+j,100);
             hue[j]=world.get("hue"+j,bodies[j]);fade[j]=world.get("fade"+j,100);
@@ -106,10 +146,16 @@ final class SkyPaint {
         }
     }
     void releaseGlobe(){if(globe!=null){globe.recycle();globe=null;}map=null;plotted=null;}
-    void close(){if(sky!=null)sky.recycle();sky=null;releaseGlobe();}
+    void close(){
+        if(plate!=null&&--plate.users==0){
+            if(shared==plate)shared=null;
+            plate.pixels.recycle();
+        }
+        sky=null;plate=null;releaseGlobe();
+    }
     void tint(int rgb,int a){paint.setColor(rgb);paint.setAlpha(max(0,min(255,a)));}
     void backdrop(Canvas c){
-        if(sky==null||fit||light<100||sky.hasAlpha())c.drawColor(background==4?0xff000000|world.get("solid",0):Color.BLACK);
+        if(sky==null||fit||light<100||sky.hasAlpha())c.drawColor(background==4?0xff000000|solid:Color.BLACK);
         if(sky!=null&&light>0){
             float a=sw/sky.getWidth(),b=sh/sky.getHeight(),k=fit?min(a,b):max(a,b);
             float w=k*sky.getWidth()/2,h=k*sky.getHeight()/2;
@@ -119,35 +165,41 @@ final class SkyPaint {
         if(stars==0||density==0)return;
         starField(c,world.now.time);
     }
-    // Group similar stars into 16 strokes, reusing one small coordinate buffer.
-    final float[] dots=new float[2400];
-    final short[] order=new short[1200];
+    // Trails, speed graph and debris use the same scratch buffer.
+    final float[] dots=new float[Particles.Count*2];
     final int[] bins=new int[16];
     double binTime;
     void starField(Canvas c,double t){
-        if(Double.isNaN(binTime)||(blink&&abs(t-binTime)>.005)){
-            binTime=t;
+        // Reuse the 16 batches between twinkles, or until drift moves by a fraction of a pixel.
+        double elapsed=abs(t-binTime);
+        if(starW!=sw||starH!=sh||Double.isNaN(binTime)||(blink&&elapsed>.075)||
+                elapsed*drift*.000035*max(sw,sh)>.32){
+            binTime=t;starW=sw;starH=sh;
             java.util.Arrays.fill(bins,-1);
-            for(int i=0;i<min(1200,stars*8);i++){
+            for(int i=0;i<order.length;i++){
                 float z=points[i*3+2],a=z*z*z;
                 if(blink&&z>.7f)a*=.81+.19*sin(t*4+i);
                 int bin=(int)(7.99*a)+(i%7==0?8:0);
                 order[i]=(short)bins[bin];bins[bin]=i;
             }
+            float distance=(float)(t*drift*.000035);
+            int n=0;
+            for(int b=0;b<16;b++){
+                for(int i=bins[b];i>=0;i=order[i]){
+                    float dx=distance*(points[i*3+2]+.28f);
+                    starXY[n++]=(points[i*3]+dx)%1*sw;starXY[n++]=(points[i*3+1]+dx*.31f)%1*sh;
+                }
+                bins[b]=n;
+            }
         }
-        float distance=(float)(t*drift*.000035);
         paint.setStrokeCap(Paint.Cap.ROUND);
         for(int b=0;b<16;b++){
-            int n=0;
-            for(int i=bins[b];i>=0;i=order[i]){
-                float dx=distance*(points[i*3+2]+.28f);
-                dots[n++]=(points[i*3]+dx)%1*sw;dots[n++]=(points[i*3+1]+dx*.31f)%1*sh;
-            }
+            int first=b==0?0:bins[b-1],n=bins[b]-first;
             if(n==0)continue;
             float a=(b%8+.25f)/8;
             paint.setStrokeWidth(max(1.08f,s*(.72f+1.38f*a)));
             tint(b>=8?0xffffdbc5:0xffc3deff,(int)((56+156*a)*density*.01));
-            c.drawPoints(dots,0,n,paint);
+            c.drawPoints(starXY,first,n,paint);
         }
         paint.setStrokeCap(Paint.Cap.BUTT);
     }
@@ -157,21 +209,26 @@ final class SkyPaint {
     }
     void project(int j,double a,double b,double d){
         double xx=a*ca-b*sa,yy=a*sa+b*ca;
-        float fac=(float)(ratio/(1-.064*(d*.645-yy*.764)));
-        x[j]=cx+((float)xx*fac-panX)*lens;y[j]=cy+((float)(yy*.645+d*.764)*fac-panY)*lens;
+        float fac=(float)(ratio/(1-.064*(d*ct-yy*st)));
+        x[j]=cx+((float)xx*fac-panX)*lens;y[j]=cy+((float)(yy*ct+d*st)*fac-panY)*lens;
     }
     void trail(Canvas c,Orbit o,int j){
         if(length[j]<=0)return;
-        int n=min(o.count,(int)round(length[j]*.213/(24*Orbit.DT)));
+        int n=min(o.count,Orbit.trailSamples(length[j]));
+        if(n==0)return;
         paint.setStrokeCap(Paint.Cap.ROUND);
+        int used=0,batch=(n+39)/40;
         for(int k=0;k<n;k++){
             int a=((o.head+Orbit.CAP-1-k)%Orbit.CAP)*12+j*3;
             float px=x[j],py=y[j];
             project(j,o.history[a],o.history[a+1],o.history[a+2]);
-            double t=1.-k/(double)n;
-            tint(hue[j],(int)(2.3*luma[j]*(1-.85*focus)*pow(t,fade[j]*.01)));
-            paint.setStrokeWidth((float)(s*width[j]*.012*(.4+t)));
-            c.drawLine(px,py,x[j],y[j],paint);
+            dots[used++]=px;dots[used++]=py;dots[used++]=x[j];dots[used++]=y[j];
+            if(used>=batch*4||k==n-1){
+                double t=1.-(k-(used/4-1)*.5)/n;
+                tint(hue[j],(int)(2.3*luma[j]*(1-.85*focus)*pow(t,fade[j]*.01)));
+                paint.setStrokeWidth((float)(s*width[j]*.012*(.4+t)));
+                c.drawLines(dots,0,used,paint);used=0;
+            }
         }
         project(j,o.p[3*j],o.p[3*j+1],o.p[3*j+2]);
     }
@@ -209,7 +266,7 @@ final class SkyPaint {
             globe=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         }
         if(plotted!=o||ms>=nextField){
-            map.Camera(ca,-sa,0,sa*.645,ca*.645,.764,-sa*.764,-ca*.764,.645);
+            map.Camera(ca,-sa,0,sa*ct,ca*ct,st,-sa*st,-ca*st,ct);
             if(o.debris!=null)map.Density(o.debris);
             else map.Thermal(o.grid,o.air);
             globe.setPixels(map.Pixels,0,size,0,0,size,size);
@@ -257,10 +314,14 @@ final class SkyPaint {
         sw=w;sh=h;cx=sw/2;cy=sh*.5f;s=min(sw/385f,sh/520f);
         paint.setTextAlign(Paint.Align.CENTER);paint.setStyle(Paint.Style.FILL);
         backdrop(c);Orbit o=world.now;
-        if(world.demo<0){cx=sw*systemX*.01f;cy=sh*systemY*.01f;}
+        positions();
+        if(world.demo<0){cx=px[0];cy=py[0];}
         double range=o.mode==1?2.12:1.75;
         for(int i=0;i<12;i+=3)range=max(range,Orbit.norm(o.p,i));
-        ca=cos(.35+o.angle);sa=sin(.35+o.angle);ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?systemSize*.01f:1);
+        double angle=.35+o.angle+(world.demo<0?world.touchAngle:0);
+        ca=cos(angle);sa=sin(angle);ct=.645;st=.764;
+        if(world.demo<0&&world.touchTilt!=0){ct=cos(.87+world.touchTilt);st=sin(.87+world.touchTilt);}
+        ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?scale[0]*.01f:1);
         track(o);
         if(show(10)){
             tint(ICE,(int)(opacity*.40*(1-focus)));paint.setStrokeWidth(max(.55f,s*.52f));paint.setStyle(Paint.Style.STROKE);
@@ -281,7 +342,7 @@ final class SkyPaint {
         if(focus>0&&show(14)&&(mask&0x1fff)!=0)overview(c);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
-        if(o.gone&&world.demo<0&&world.get("manual",0)==1)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+        if(o.gone&&world.demo<0&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
     }
     void hud(Canvas c,Orbit o,long ms){
         long tick=System.currentTimeMillis()/60000;
@@ -310,37 +371,34 @@ final class SkyPaint {
             }
         }
         if(!compact&&audit&&(o.f.Cage||o.custom||o.f.Error>.001||o.f.Lum[0]!=1||o.f.Lum[1]!=1||o.f.Lum[2]!=1)&&world.demo<0)text(c,o.f.Cage?"CAGE":o.f.Error>.001?"ΔE > 0.1%":o.custom?"CUSTOM":"LUMINOSITY",cx,.067f*sh,11,ICE,220);
-        c.save();c.translate(sw*clockX*.01f,0);
-        float top=clockY();c.scale(clockSize*.01f,clockSize*.01f,cx,top);
-        if(show(0)){text(c,clock,cx,top,44,WHITE,223);top+=23*s;}
+        float size=scale[1]*.01f,row=py[1];
+        if(show(0)){text(c,clock,px[1],row,44*size,WHITE,223);row+=23*s*size;}
         if(show(1)){
-            text(c,weekday,cx,top,12,ICE,182);top+=17*s;
-            text(c,date,cx,top,11.5f,ICE,178);top+=25*s;
+            text(c,weekday,px[1],row,12*size,ICE,182);
+            text(c,date,px[1],row+17*s*size,11.5f*size,ICE,178);
         }
-        if(show(2))text(c,age,cx,top,11,WHITE,158);
-        c.restore();
+        if(show(2))text(c,age,px[2],py[2],.11f*scale[2],WHITE,158);
         if(compact)return;
-        float lower=sh*.766f;
-        c.save();c.translate(sw*infoX*.01f,sh*infoY*.01f);c.scale(infoSize*.01f,infoSize*.01f,cx,lower);
-        if(show(8))text(c,banner,cx,lower,13,ICE,224);
-        if(show(4))text(c,era,cx,lower+20*s,11,WHITE,200);
-        if(show(3))text(c,stage,cx-59*s,lower+41*s,11,DIM,212);
-        if(show(5))text(c,temp,cx+59*s,lower+41*s,11,DIM,212);
+        if(show(8))text(c,banner,px[3],py[3],.13f*scale[3],ICE,224);
+        size=scale[4]*.01f;
+        if(show(4))text(c,era,px[4],py[4],11*size,WHITE,200);
+        if(show(3))text(c,stage,px[4]-59*s*size,py[4]+21*s*size,11*size,DIM,212);
+        if(show(5))text(c,temp,px[4]+59*s*size,py[4]+21*s*size,11*size,DIM,212);
         if(show(6)||show(7)){
             int count=min(100,o.count);
             for(int j=0;j<3;j++){
                 tint(bodies[j],opacity*2);paint.setStrokeWidth(1.3f*s);
                 if(show(6)){
-                    float x0=cx+(j-1)*67*s-23*s;
-                    c.drawLine(x0,lower+56*s,x0+(float)min(51,21*Orbit.norm(o.v,j*3))*s,lower+56*s,paint);
+                    float k=s*scale[5]*.01f,x0=px[5]+((j-1)*67-23)*k;
+                    c.drawLine(x0,py[5],x0+(float)min(51,21*Orbit.norm(o.v,j*3))*k,py[5],paint);
                 }
                 if(show(7)){
-                    float prev=0;paint.setStrokeWidth(.78f*s);
+                    float prev=0,unit=s*scale[6]*.01f;paint.setStrokeWidth(.78f*unit);
                     for(int k=0;k<count;k++){
-                        float x0=cx+(50-k)*1.88f*s;
-                        float z=lower+(78-9*(float)tanh(o.speeds[((o.head+Orbit.CAP-1-k)%Orbit.CAP)*3+j]-.8))*s;
+                        float x0=px[6]+(50-k)*1.88f*unit;
+                        float z=py[6]-9*o.speedPlot[((o.head+Orbit.CAP-1-k)%Orbit.CAP)*3+j]*unit;
                         if(k>0){
-                            int q=(k-1)*4;dots[q]=x0;dots[q+1]=z;dots[q+2]=x0+1.88f*s;dots[q+3]=prev;
+                            int q=(k-1)*4;dots[q]=x0;dots[q+1]=z;dots[q+2]=x0+1.88f*unit;dots[q+3]=prev;
                         }
                         prev=z;
                     }
@@ -348,6 +406,5 @@ final class SkyPaint {
                 }
             }
         }
-        c.restore();
     }
 }

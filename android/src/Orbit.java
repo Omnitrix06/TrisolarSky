@@ -8,14 +8,15 @@ import java.nio.ByteOrder;
 /** Fixed observation cadence, adaptive orbital substeps and a local encounter solver. */
 final class Orbit {
     static final double DT=Flight.DT, RATE=.213;
-    static final int CAP=482; // one sample every 0.188 s at 1x
+    static final int CAP=482, SAMPLE=48;
+    static int trailSamples(int seconds){return Math.min(CAP,1+(int)Math.round(seconds*RATE/(SAMPLE*DT)));}
     static final String[] HOST={"α","β","γ"};
     static final String[] LIFE={"生存繁衍","正在脱水","脱水休眠","浸泡复苏","极寒","高温","缺氧","潮汐撕裂","恒星吞噬"};
     final Flight f=new Flight();
     final double[] p=f.P,v=f.V,m=f.M,dir=new double[9],
         grav=new double[9],g=new double[3],r=new double[3],alt=new double[3],
         omega=new double[3],bind=new double[3],slow=new double[3],span=new double[3];
-    final float[] history=new float[CAP*12],speeds=new float[CAP*3];
+    final float[] history=new float[CAP*12],speedPlot=new float[CAP*3];
     final int mode,seed;
     int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
     double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
@@ -82,7 +83,7 @@ final class Orbit {
     static double norm(double[] a,int k){return sqrt(a[k]*a[k]+a[k+1]*a[k+1]+a[k+2]*a[k+2]);}
     void sample(){
         for(int i=0;i<12;i++)history[head*12+i]=(float)p[i];
-        for(int i=0;i<3;i++)speeds[head*3+i]=(float)norm(v,i*3);
+        for(int i=0;i<3;i++)speedPlot[head*3+i]=(float)tanh((float)norm(v,i*3)-.8);
         head=(head+1)%CAP;count=min(CAP,count+1);
     }
     Chronicle book=new Chronicle();
@@ -99,7 +100,7 @@ final class Orbit {
             left-=DT;
             double h=f.Step();time=f.Clock;
             if(h>0){observe(h);climate(h);}
-            if(++steps%48==0)sample();
+            if(++steps%SAMPLE==0)sample();
             if(f.Active){debris=f.Cloud;left=0;counts.Hit(EventCounts.PASS);note(state());}
             else if(f.Collision||f.Escaped){gone=true;counts.Hit(f.Collision?EventCounts.CRASH:EventCounts.EXIT);note(state());}
         }
