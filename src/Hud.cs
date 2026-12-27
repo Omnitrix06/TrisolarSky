@@ -135,6 +135,7 @@ namespace Trisolar
         readonly Color[] Hues=new Color[3];
         Color planetInk=Color.FromArgb(152,212,255);
         public void SetColor(int i,Options o){
+            flagKey[i]=-1;
             if(i==3){planetInk=o.LabelColor(i,Color.FromArgb(152,212,255));planetReady=false;}
             else{
                 Hues[i]=o.LabelColor(i,original[i]);velocityReady=false;
@@ -261,8 +262,17 @@ namespace Trisolar
             if(example>=0&&opt.English)title="Preview   /   "+title;
             else if(example>=0&&(close||example==7))title="演示  /  "+title;
             else if(example>=0){
-                string name=ExampleOrbit.All[example].Title;
+                string name=ExampleOrbit.Get(example).Title;
                 title="演示  /  "+(title.StartsWith(name)||u.Shattered?title:name+"     ·     "+title);
+            }
+            if(example>=ExampleOrbit.All.Length){
+                string name=opt.English?new[]{"Return","Change of host","Breakup"}[example-ExampleOrbit.All.Length]:ExampleOrbit.Get(example).Title;
+                title=(opt.English?"Replay   /   ":"演化预览   /   ")+name+"    ·    "+u.YearText+(opt.English?" yr":" 年");
+                detail=u.F.Path.Ejected>=0?(opt.English?"Star "+Universe.Stars[u.F.Path.Ejected]+" unbound":u.Status):
+                    example==10?"γ    "+(u.P[2].Length*Flight.AU).ToString("F2")+" AU   ·   "+
+                      (u.F.Path.Returns>0?(opt.English?"Returned":"已返回"):V.Dot(u.P[2],u.Speed[2])<0?(opt.English?"Inbound":"返回中"):(opt.English?"Outbound":"远离中")):
+                    example==11?(opt.English?Terms.Text(u.HostText):u.HostText)+"    /    "+Universe.TemperatureText(u.DisplayTemperature):
+                    "α    "+(u.P[0].Length*Flight.AU).ToString("F2")+" AU    ·    "+(opt.English?"Tracking":"持续观测");
             }
             if(lastSignal==title+detail)return;
             lastSignal=title+detail;
@@ -484,6 +494,49 @@ namespace Trisolar
             if(end<5)return "Orbital update";
             return s.Substring(0,Math.Min(end,46));
         }
+        readonly Layer[] flags=new Layer[4];
+        readonly int[] flagKey=new int[4];
+        readonly PointF[] flagAt=new PointF[4];
+        internal int VisibleFlags;
+        internal void Beacons(Universe u,Options o,V[] points,float cx,float cy,float fade){
+            float sx=93*scale,sy=34*scale;
+            float ox=Math.Min(w-sx,Math.Max(sx,cx)),oy=Math.Min(h-sy,Math.Max(sy,cy));
+            for(int i=0;i<4;i++){
+                if(i==3?!o.Planet:!o.Suns)continue;
+                V p=points[i];
+                if(p.X>=0&&p.X<w&&p.Y>=0&&p.Y<h)continue;
+                double dx=p.X-ox,dy=p.Y-oy;
+                double t=Math.Min((dx>=0?w-sx-ox:ox-sx)/Math.Max(1e-6,Math.Abs(dx)),
+                                  (dy>=0?h-sy-oy:oy-sy)/Math.Max(1e-6,Math.Abs(dy)));
+                float x=ox+(float)(t*dx),y=oy+(float)(t*dy);
+                // Stack nearby tags along the same edge without moving the camera.
+                float baseY=y;
+                for(int n=0;n<7;n++){
+                    bool clear=true;
+                    for(int m=0;m<VisibleFlags;m++)if(Math.Abs(x-flagAt[m].X)<171*scale&&Math.Abs(y-flagAt[m].Y)<38*scale)clear=false;
+                    if(clear&&y>=sy&&y<=h-sy)break;
+                    y=baseY+(n%2==0?1:-1)*(1+n/2)*40*scale;
+                }
+                flagAt[VisibleFlags++]=new PointF(x,y);
+                int direction=(int)Math.Round(Math.Atan2(dy,dx)*8/Math.PI);
+                bool inward=V.Dot(u.P[i],u.Speed[i])<0;
+                int distance=(int)Math.Min(999999,Math.Round(u.P[i].Length*Flight.AU*10));
+                int key=distance*64+(direction+8)*2+(inward?1:0);
+                if(flags[i]==null||flagKey[i]!=key){
+                    if(flags[i]==null)flags[i]=new Layer(172,36,scale);
+                    var hue=o.LabelColor(i,i==3?Color.FromArgb(111,196,255):original[i]);
+                    string label=(i==3?(o.English?"P":"行星"):"αβγ"[i].ToString())+"  "+(inward?"↘ ":"↗ ")+(distance*.1).ToString("F1")+" AU";
+                    flags[i].Redraw(g=>{
+                        using(var b=new SolidBrush(Color.FromArgb(170,8,17,30)))g.FillRectangle(b,1,1,170,34);
+                        var saved=g.Save();g.TranslateTransform(18,18);g.RotateTransform(direction*22.5f);
+                        using(var pen=new Pen(hue,2)){g.DrawLine(pen,-4,-6,3,0);g.DrawLine(pen,3,0,-4,6);}
+                        g.Restore(saved);Label(g,label,96,17,15,"Microsoft YaHei UI",hue,245);
+                    });
+                    flagKey[i]=key;
+                }
+                flags[i].At(x,y,fade*o.InfoOpacity*.01f);
+            }
+        }
         bool gridReady,planetReady;
         public void Grid(float x,float y,float alpha,float zoom){if(!gridReady){orbit.Redraw(Graticule);gridReady=true;}orbit.At(x,y,alpha,zoom);}
         public void Draw(Universe u,Options o,DateTime now,float px,float py,float opacity,float clearance,int example,bool close,int page,bool paused)
@@ -512,7 +565,7 @@ namespace Trisolar
                 summary.At(demo?center:Px(o,2),demo?next+34*scale:Py(o,2),opacity,o.Magnify(2)*.01f);
             }
             if(o.Minimal&&(!demo||(u.F.Cloud!=null&&!close))){last=u.Time;return;}
-            if(o.Weather||o.English&&o.SkyEvents)u.SampleTemperatures(now.Ticks,paused);
+            if(o.Weather||example==11||o.English&&o.SkyEvents)u.SampleTemperatures(now.Ticks,paused);
             if(o.SkyEvents){
                 if(lastSignal==null||u.Time<last||(update&&(example>=0||u.F.Cloud!=null||close||u.Time>=nextSignal))){
                     Signal(u,example,close,o);nextSignal=u.Time+.38*Universe.Rate*o.Speed;
@@ -536,12 +589,13 @@ namespace Trisolar
             if(o.Planet&&o.Marker&&!u.Shattered&&clearance>0){if(!planetReady){Planet();planetReady=true;}marker.At(px,py,opacity*clearance);}
         }
         public void NewOrbit(){quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
-        public void Invalidate(){NewOrbit();lastMinute=-1;}
+        public void Invalidate(){NewOrbit();lastMinute=-1;for(int i=0;i<4;i++)flagKey[i]=-1;}
         public void Dispose(){
             if(quick!=null)quick.Dispose();if(notice!=null)notice.Dispose();
             foreach(var f in fonts.Values)f.Dispose();
             fonts.Clear();
             foreach(var n in names)if(n!=null)n.Dispose();
+            foreach(var flag in flags)if(flag!=null)flag.Dispose();
             foreach(var ink in inks)if(ink!=null)ink.Dispose();
             if(axis!=null)axis.Dispose();
             foreach(Layer l in new Layer[]{clock,summary,orbit,status,velocity,graph,marker,signal})l.Dispose();

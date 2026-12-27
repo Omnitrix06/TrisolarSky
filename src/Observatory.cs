@@ -124,7 +124,7 @@ namespace Trisolar
             if(e.ClipRectangle.Top>=Scaled(284)&&e.ClipRectangle.Bottom<=Scaled(389)){
                 Readings(g,u);return;
             }
-            string mode=scene.Example<0?"实况":(scene.Tour?"轮播":"演示")+" · "+ExampleOrbit.All[scene.Example].Title;
+            string mode=scene.Example<0?"实况":(scene.Tour?"轮播":"演示")+" · "+ExampleOrbit.Get(scene.Example).Title;
             TextAt(g,mode,19,25,16,Cyan);TextAt(g,"种子 "+u.Seed+"    /    "+u.Elapsed,490,25,14,Muted,true);
             TextAt(g,u.Era+"   ·   "+(u.F.Cloud!=null?u.Status:u.HostText),19,56,21,Ink);
             TextAt(g,u.F.Cloud!=null?"束缚团 "+u.F.Cloud.Bound.ToString("P1"):u.SkyText,490,56,16,u.Triple||u.Aligned||u.StillMask>0||u.Shattered?Gold:Cyan,true);

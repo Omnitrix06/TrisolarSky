@@ -1,0 +1,70 @@
+using System;
+
+namespace Trisolar {
+sealed class Evolution {
+    // Range is an observing sphere. A breakup requires a bound inner pair
+    // and a distant, persistently outgoing star with excess orbital energy.
+    public const int Novel=0,Natural=1,Loop=2;
+    public int Policy=Loop,Outside,Departures,Returns,Ejected=-1;
+    public bool NewlyEjected;
+    int candidate=-1;
+    double since,startDistance;
+    public void Configure(int mode){
+        if(Policy!=mode&&(mode==Loop||Policy==Loop)){candidate=-1;Outside=0;}
+        Policy=mode;
+    }
+    public int Crossings,Reentries;
+    public void Observe(Flight f){
+        Crossings=Reentries=0;NewlyEjected=false;
+        if(Policy==Loop){Ejected=-1;return;}
+        int mask=0;
+        for(int i=0;i<4;i++){
+            int k=3*i;
+            if(f.P[k]*f.P[k]+f.P[k+1]*f.P[k+1]+f.P[k+2]*f.P[k+2]>f.Range*f.Range)mask|=1<<i;
+        }
+        Crossings=mask&~Outside;Reentries=Outside&~mask;Outside=mask;
+        if(Crossings!=0)Departures++;
+        if(Reentries!=0)Returns++;
+        if(Ejected>=0||f.Substeps%32!=0)return;
+        for(int i=0;i<3;i++){
+            int a=(i+1)%3,b=(i+2)%3;
+            double m=f.M[a]+f.M[b],w=f.M[a]/m;
+            double pair=Math.Sqrt(f.Distance2(3*a,3*b)),vv=0,rr=0,rv=0,speed=0;
+            for(int axis=0;axis<3;axis++){
+                int j=3*a+axis,k=3*b+axis,n=3*i+axis;
+                double dv=f.V[j]-f.V[k],r=f.P[n]-f.P[k]-w*(f.P[j]-f.P[k]),v=f.V[n]-f.V[k]-w*dv;
+                vv+=dv*dv;rr+=r*r;rv+=r*v;speed+=v*v;
+            }
+            double inverseAxis=2/pair-vv/m;
+            if(inverseAxis<=0||rv<=0)continue;
+            double d=Math.Sqrt(rr);
+            if(d<8||d<6*pair||d*inverseAxis<8||speed*d<=2.1*(m+f.M[i]))continue;
+            if(candidate!=i){candidate=i;since=f.Clock;startDistance=d;}
+            // Two simulated years and 20% more separation, not just one positive sample.
+            if((f.Clock-since)*Flight.YEAR>=2&&d>=1.2*startDistance){Ejected=i;NewlyEjected=true;}
+            return;
+        }
+        candidate=-1;
+    }
+
+    // A smooth centre biased toward the inner stars, used only for projection.
+    public readonly double[] Centre=new double[3];
+    public double Frame(Flight f,double minimum){
+        double a=f.Distance2(3,6)+.01,b=f.Distance2(0,6)+.01,c=f.Distance2(0,3)+.01;
+        double span=Math.Sqrt(Math.Max(a,Math.Max(b,c)));
+        double blend=Math.Max(0,Math.Min(1,(span-3)/3));
+        blend*=blend*(3-2*blend);
+        a=1/(a*a);b=1/(b*b);c=1/(c*c);
+        double unit=.5*blend/(a+b+c);
+        for(int k=0;k<3;k++)Centre[k]=unit*((b+c)*f.P[k]+(a+c)*f.P[k+3]+(a+b)*f.P[k+6]);
+        double r=minimum;
+        for(int i=0;i<12;i+=3){
+            double x=f.P[i]-Centre[0],y=f.P[i+1]-Centre[1],z=f.P[i+2]-Centre[2];
+            r=Math.Max(r,Math.Sqrt(x*x+y*y+z*z));
+        }
+        // Keep the image scale bounded even on a long escape.
+        double extra=Math.Max(0,r-minimum);
+        return minimum+extra/(1+extra/1.12);
+    }
+}
+}

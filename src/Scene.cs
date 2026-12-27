@@ -31,6 +31,21 @@ namespace Trisolar
         readonly float[] sizes={8.5f,6.1f,7.3f,3.75f};
         V right,down,front;
         double k;
+        V origin;
+        // In a fixed live view, a historical point always has the same screen coordinates.
+        bool FixedView {get{return O.View==0&&Example<0;}}
+        double Framing(){
+            double minimum=U.Mode==1?2.1:1.75;
+            if(FixedView)return minimum;
+            if(U.F.Path.Policy!=Evolution.Loop)return U.F.Path.Frame(U.F,minimum);
+            for(int i=0;i<4;i++)minimum=Math.Max(minimum,U.P[i].Length);
+            return minimum;
+        }
+        internal void ConfigureEvolution(){
+            Live.ConfigureEvolution(O);
+            if(!Live.Escape){waiting=0;if(Example<0)fade=1;}
+            Refresh();
+        }
         public Scene(int width,int height,Options settings)
         {
             O=settings;O.InitTails();
@@ -68,8 +83,7 @@ namespace Trisolar
                 U.Counts.Inherit(old.Counts);U.Book=old.Book;
                 U.Book.Note("新星系 "+(U.Custom?"自定义":U.Seed.ToString())+" · 第 "+U.Civilization+" 号文明");
             }
-            extent=O.Mode==1?2.1:1.75;
-            if(U.Mode==2) for(int i=0;i<4;++i)extent=Math.Max(extent,U.P[i].Length);
+            extent=Framing();
             hud.NewOrbit();
         }
         // A new graphics context is still the same running process.
@@ -94,9 +108,8 @@ namespace Trisolar
                 SkyLayer.Advance(seconds,O);
                 if(O.View==1)angle+=seconds*.042;
             }
-            double target=U.Mode==1?2.1:1.75;
-            for(int i=0;i<4;i++)target=Math.Max(target,U.P[i].Length);
-            extent+=(target-extent)*(1-Math.Exp(-seconds*(target>extent?2.7:.25)));
+            double target=Framing();
+            extent=FixedView?target:extent+(target-extent)*(1-Math.Exp(-seconds*(target>extent?2.7:.25)));
             zoom+=(O.Zoom-zoom)*smooth;
             azimuth+=(O.Azimuth+angle+(O.View==2?lookX*.60:0)-azimuth)*smooth;
             tilt+=(O.Incline+(O.View==2?lookY*.45:0)-tilt)*smooth;
@@ -108,15 +121,19 @@ namespace Trisolar
         }
         void Camera()
         {
+            var centre=U.F.Path.Centre;
+            origin=FixedView||U.F.Path.Policy==Evolution.Loop?new V():new V(centre[0],centre[1],centre[2]);
             double inc=U.Mode==1?tilt-.4:tilt;
             right=new V(1,0,0).Rz(-roll).Rx(-inc).Rz(-azimuth);
             down=new V(0,1,0).Rz(-roll).Rx(-inc).Rz(-azimuth);
             front=new V(0,0,1).Rx(-inc).Rz(-azimuth);
             k=Math.Min(w*.366,h*.426)*zoom/extent;
-            if(!O.Clean && (O.Top||O.Bottom)) {
+            if(!FixedView&&!O.Clean && (O.Top||O.Bottom)) {
                 double bound=.0;
                 for(int i=0;i<4;i++) {
-                    V s=Project(U.P[i]);bound=Math.Max(bound,Math.Abs(s.Y-cy));
+                    V s=Project(U.P[i]);
+                    double weight=U.F.Path.Policy==Evolution.Loop?1:Math.Max(0,Math.Min(1,2-(U.P[i]-origin).Length/extent));
+                    bound=Math.Max(bound,Math.Abs(s.Y-cy)*weight*weight);
                 }
                 double limit=h*(O.Place.Stacked?.222:.265);
                 if(bound>limit)k*=limit/bound;
@@ -129,10 +146,11 @@ namespace Trisolar
             return new V(cx+(q.X-cx-pan.X*focus)*lens,cy+(q.Y-cy-pan.Y*focus)*lens,q.Z);
         }
         V Wide(V p){
+            p-=origin;
             double x=right.X*p.X+right.Y*p.Y+right.Z*p.Z;
             double y=down.X*p.X+down.Y*p.Y+down.Z*p.Z;
             double z=front.X*p.X+front.Y*p.Y+front.Z*p.Z;
-            double depth=1/(1-.165*z/extent);
+            double depth=1/(1-.165*Math.Max(-2,Math.Min(2,z/extent)));
             return new V(cx+x*depth*k,cy+y*depth*k,depth);
         }
         void Pair(int idx,V p,V n,double d,float r,float g,float b)
@@ -235,6 +253,9 @@ namespace Trisolar
             if(O.Planet&&(focus>0||Split!=null))DrawField();else ReleaseField();
             if(ObserveHud&&O.StarNames&&O.Suns)hud.Names(star,O.InfoOpacity*.01f*fade*(1-focus));
             if(focus>.08f&&!O.Clean&&O.Suns)Overview();
+            hud.VisibleFlags=0;
+            if(!O.Clean&&O.TrackDistant&&focus<.05f&&QuickPage==0&&Split==null)
+                hud.Beacons(U,O,star,cx,cy,fade);
             V tag=star[3]+new V(51,-42)*scale;
             double clearance=5000;
             if(ObserveHud&&O.Suns&&O.Marker)for(int i=0;i<3;i++)clearance=Math.Min(clearance,(tag-star[i]).Length/scale);

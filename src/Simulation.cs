@@ -106,7 +106,7 @@ namespace Trisolar
                 F.V[k]=Speed[j].X;F.V[k+1]=Speed[j].Y;F.V[k+2]=Speed[j].Z;
             }
             if(settings!=null){
-                F.Cage=settings.Cage;F.Range=Clamp(settings.EscapeAU,1,2000)/Flight.AU;
+                ConfigureEvolution(settings);
                 F.Lum[0]=settings.LightA;F.Lum[1]=settings.LightB;F.Lum[2]=settings.LightC;
                 if(settings.Custom)Custom=Elements.Read(settings.Elements,F);
             }
@@ -120,6 +120,17 @@ namespace Trisolar
             Advance(preroll>=0?preroll:mode==2?1.8:mode==0?9.02:4.4);
         }
         public readonly Flight F=new Flight();
+        internal void ConfigureEvolution(Options o){
+            F.Range=Clamp(o.EscapeAU,1,2000)/Flight.AU;
+            F.Cage=o.Cage&&o.EvolutionMode==Evolution.Loop;
+            F.Path.Configure(o.EvolutionMode);
+            if(F.Escaped&&o.EvolutionMode!=Evolution.Loop)Escape=F.Escaped=false;
+            if(F.Path.Ejected>=0&&!F.Collision&&!Shattered&&!F.Escaped)Escape=o.EvolutionMode==Evolution.Novel;
+        }
+        void Crossing(int mask,string message){
+            for(int i=0;i<4;i++)if((mask&(1<<i))!=0)
+                SkyEvent((i==3?"行星":Stars[i].ToString())+" · "+message);
+        }
         public Chronicle Book=new Chronicle();
         public bool BioLost,Custom;
         public string Elapsed {get{return Years<1?(Time/Flight.DAY).ToString("F2")+" 日":YearText+" 年";}}
@@ -127,7 +138,7 @@ namespace Trisolar
         public string YearText {get{return Years.ToString("F2");}}
         public double Days { get{return ((Dead?died:Time)-born)/Flight.DAY;} }
         public string AgeText {get{return Days<365?Days.ToString("F1")+" 日":(Days/365.25).ToString("F2")+" 年";}}
-        public string Status {get{return F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
+        public string Status {get{return F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Path.Ejected>=0?"三星瓦解 · "+Stars[F.Path.Ejected]+" 逃逸":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
         void Sync(){
             Time=F.Clock;
             for(int i=0;i<4;i++){
@@ -153,6 +164,11 @@ namespace Trisolar
                     left=0;Counts.Hit(EventCounts.PASS);SkyEvent("近距掠过 · 开始跟踪行星形变");
                 }else if(F.Collision||F.Escaped){
                     Escape=true;Counts.Hit(F.Collision?EventCounts.CRASH:EventCounts.EXIT);Record(Status);
+                }else{
+                    var track=F.Path;
+                    if(track.Crossings!=0){Counts.Hit(EventCounts.EXIT);Crossing(track.Crossings,"飞出观测范围");}
+                    if(track.Reentries!=0)Crossing(track.Reentries,"返回观测范围");
+                    if(track.NewlyEjected){Escape=track.Policy==Evolution.Novel;SkyEvent(Status);}
                 }
             }
         }

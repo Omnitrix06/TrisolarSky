@@ -78,6 +78,33 @@ class CoreCheck {
         }
         Orbit novel=new Orbit(new FileInputStream(file),2,1,0,1,null,null,1);
         verify(novel.m[0]==1&&novel.m[1]==1&&novel.m[2]==1&&novel.m[3]==Flight.EARTH,"novel");
+        for(int id=1;id<=4;id++){
+            Orbit v=new Orbit(new FileInputStream(file),2,id,0,1,null,null,1);
+            v.f.Path.Configure(Evolution.Novel);
+            if(id==3){
+                v.advance(10/Flight.YEAR);
+                verify(!v.gone&&v.f.Path.Outside==4,"bound star was lost");
+                v.advance(6/Flight.YEAR);
+                verify(!v.gone&&v.f.Path.Returns>0&&v.f.Path.Outside==0,"star did not return");
+            }
+            if(id==2){
+                v.advance(26/Flight.YEAR);
+                verify(!v.gone&&v.f.Path.Returns>=2,"planet return");
+            }
+            if(id==1){
+                v.advance(19/Flight.YEAR);
+                verify(v.gone&&v.f.Path.Ejected==0&&!v.f.Escaped,"novel escape");
+                novel.f.Path.Configure(Evolution.Natural);
+                novel.advance(22/Flight.YEAR);
+                verify(!novel.gone&&novel.f.Path.Ejected==0&&novel.years()>21.99,"natural continued");
+                verify(novel.f.Path.Frame(novel.f,1.75)<2.88,"unbounded camera");
+            }
+            if(id==4){
+                v.advance(30/Flight.YEAR);
+                verify(v.transfers>=2&&!v.gone,"transfer replay");
+            }
+        }
+        System.out.println("PASS returning star, planet return, policy, host change and frame scale");
         Orbit cen=new Orbit(new FileInputStream(file),2,1,0,1,null,null,2);
         verify(cen.m[2]==.1221&&cen.m[3]==1.07*Flight.EARTH,"alpha cen");
         Orbit reference=make(0,1,0);

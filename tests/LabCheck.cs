@@ -25,7 +25,7 @@ class LabCheck {
             Check(Math.Abs(brighter.SolarFlux-clone.SolarFlux-clone.Solar[0])<1e-10,"light");
             clone.Advance(.75);brighter.Advance(.75);
             Check(brighter.P.SequenceEqual(clone.P)&&brighter.Temperature>clone.Temperature,"non gravitational light");
-            var open=new Universe(2,740,0);var closed=new Universe(2,740,0,1,new Options{Cage=true});
+            var open=new Universe(2,740,0);var closed=new Universe(2,740,0,1,new Options{Cage=true,EvolutionMode=Evolution.Loop});
             open.Advance(6);closed.Advance(6);
             Check(open.F.Escaped&&!closed.Escape&&closed.F.Clock>=5.99,"boundary");
             var compact=new Universe(2,9004,.02);

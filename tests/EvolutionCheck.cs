@@ -1,0 +1,117 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using Trisolar;
+
+class EvolutionCheck {
+    static void Check(bool ok,string text){if(!ok){Console.WriteLine("FAIL "+text);throw new Exception(text);}}
+    static Options Setup(int id,int policy=Evolution.Novel){
+        var o=new Options{Seed=id,Mode=2,MassModel=1,EvolutionMode=policy,Minimal=false,StarNames=true};
+        o.InitTails();o.SetAllLengths(0);return o;
+    }
+    static Universe Start(int id,int policy){
+        return new Universe(2,id,0,1,Setup(id,policy));
+    }
+    [STAThread] static void Main(){
+        Surface.SetProcessDPIAware();
+        var old=Start(3,Evolution.Loop);
+        var run=Start(3,Evolution.Novel);
+        var natural=Start(3,Evolution.Natural);
+        old.Advance(7/Flight.YEAR);
+        run.Advance(old.Time);natural.Advance(old.Time);
+        Check(old.Escape&&old.F.Escaped&&!run.Escape&&run.F.Path.Outside==4,"first crossing");
+        Check(run.F.P.SequenceEqual(old.F.P)&&run.F.V.SequenceEqual(old.F.V),"changed integrator");
+        double start=run.Years;
+        while(run.Years<16&&run.F.Path.Returns==0&&!run.Escape)run.Advance(Universe.Dt);
+        double back=run.Years-start;
+        Console.WriteLine("Seed 3 return in {0:F3} yr",back);
+        Check(back>8.24&&back<8.27&&run.F.Path.Ejected<0&&run.F.Path.Outside==0,"missed stellar return");
+        natural.Advance(Math.Round((run.Time-natural.Time)/Universe.Dt)*Universe.Dt+1e-10);
+        Check(run.F.P.SequenceEqual(natural.F.P)&&run.F.V.SequenceEqual(natural.F.V),"nonphysical impulse");
+        run.Advance(6/Flight.YEAR);
+        Check(run.Triples>=89,"missing triple sun");
+        var planet=Start(2,Evolution.Novel);
+        planet.Advance(26/Flight.YEAR);
+        Check(!planet.Escape&&planet.F.Path.Returns>=2,"planet return");
+        var broken=Start(1,Evolution.Novel);
+        broken.Advance(22/Flight.YEAR);
+        var same=Start(1,Evolution.Natural);
+        same.Advance(22/Flight.YEAR);
+        Check(broken.Escape&&broken.F.Path.Ejected==0&&!broken.F.Escaped&&broken.Years>16,"novel stop");
+        Check(!same.Escape&&same.F.Path.Ejected==0&&same.Years>21.99,"natural continuation");
+        Check(same.F.Path.Frame(same.F,1.75)<2.88,"view out of range");
+        Console.WriteLine("Seed 1: breakup at {0:F2} yr, natural reached {1:F2}",broken.Years,same.Years);
+        var home=Start(23,Evolution.Novel);
+        home.Advance(6/Flight.YEAR);
+        Check(home.Dead&&!home.Escape&&!home.Shattered,"death not a reset");
+        home.Advance(2/Flight.YEAR);
+        Check(home.Civilization==2&&!home.Dead&&home.Seed==23,"same planet rebirth");
+        using(var sc=new Scene(1280,720,Setup(1))){
+            var first=sc.U;
+            first.Advance(19/Flight.YEAR);sc.Advance(.6,false);
+            Check(sc.U!=first&&sc.U.Seed==2,"novel rollover");
+            sc.O.Manual=true;sc.O.EvolutionMode=Evolution.Loop;sc.ConfigureEvolution();
+            sc.U.Advance(9/Flight.YEAR);sc.Advance(1,false);
+            Check(sc.Waiting&&sc.U.Seed==2,"manual hold");
+            sc.O.EvolutionMode=Evolution.Natural;sc.ConfigureEvolution();
+            double t=sc.U.Time;sc.Advance(.2,false);
+            Check(!sc.Waiting&&sc.U.Time>t&&sc.U.Seed==2,"resume without reset");
+        }
+        // Cross the old boundary while the camera has to keep an existing sample stationary.
+        var fixedOptions=Setup(3);fixedOptions.SetAllLengths(3);
+        using(var s=new Surface(new Rectangle(0,0,1280,720),fixedOptions,false)){
+            var sc=s.World;var u=sc.U;
+            var project=typeof(Scene).GetMethod("Project",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            var t=new DateTime(2026,12,27,18,0,0);
+            u.Advance(5.9/Flight.YEAR);sc.Advance(1,true);
+            int slot=(u.Head+Universe.Capacity-1)%Universe.Capacity;
+            V[] reference=new V[4],snapshot=new V[4];double drift=0;
+            for(int k=0;k<=120;k++){
+                if(k>0){u.Advance(.063);sc.Advance(.1,true);}
+                s.Frame(t.AddMilliseconds(100*k));
+                for(int j=0;j<4;j++){
+                    var point=u.Track[j,slot];
+                    var pos=(V)project.Invoke(sc,new object[]{point});
+                    if(k==0){reference[j]=pos;snapshot[j]=point;}
+                    Check((snapshot[j]-point).Sq==0,"rewritten history");
+                    drift=Math.Max(drift,(pos-reference[j]).Length);
+                }
+            }
+            Console.WriteLine("Fixed camera: max trail drift {0:F6} px in 120 frames",drift);
+            Check(u.F.Path.Outside==4&&drift<1e-7,"moving fixed camera");
+            int count=u.F.Path.Departures;
+            fixedOptions.EvolutionMode=Evolution.Natural;sc.ConfigureEvolution();u.Advance(.01);
+            Check(count==u.F.Path.Departures,"double-counted departure");
+            fixedOptions.View=1;sc.Advance(1,false);s.Frame(t.AddSeconds(13));
+            Check(((V)project.Invoke(sc,new object[]{snapshot[2]})-reference[2]).Length>1,"orbit view locked");
+        }
+        var o=Setup(1);
+        using(var s=new Surface(new Rectangle(0,0,1280,720),o,false)){
+            var sc=s.World;var live=sc.U;var original=(long[])live.Counts.Total.Clone();
+            var now=new DateTime(2026,12,27,18,0,0);
+            for(int n=0;n<3;n++){
+                sc.StartSample(10+n,false);
+                bool hit=false;
+                for(int k=0;k<140;k++){
+                    sc.Advance(.1,false);hit|=sc.Observed;
+                    if(k==64||k==124){
+                        s.AllowLayers=k==124;
+                        using(var img=s.Capture(now.AddMilliseconds(100*k)))img.Save("work/evolution"+n+"-"+k+".png");
+                    }
+                }
+                Check(hit,"missing preview "+n);
+                sc.Advance(.11,false);
+                Check(live==sc.U&&live.Time==0&&live.Counts.Total.SequenceEqual(original),"preview leaked");
+            }
+            sc.O.View=2;sc.O.EvolutionMode=Evolution.Natural;sc.ConfigureEvolution();
+            sc.U.Advance(27/Flight.YEAR);sc.Advance(1,true);
+            var info=typeof(Scene).GetField("hud",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            var hud=(Hud)info.GetValue(sc);
+            using(var img=s.Capture(now))img.Save("work/edge.png");
+            Check(hud.VisibleFlags>=1,"missing off-screen tag");
+            o.TrackDistant=false;sc.Refresh();s.Frame(now);
+            Check(hud.VisibleFlags==0,"tag ignored option");
+        }
+        Console.WriteLine("PASS evolution policies, previews, markers, death and rebirth");
+    }
+}

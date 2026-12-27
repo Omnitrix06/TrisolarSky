@@ -29,6 +29,10 @@ sealed partial class Wallpaper {
         readonly ComboBox mass;
         readonly CheckBox custom,cage,manual,english,quick,audit,loading;
         readonly NumericUpDown range,a,b,c,dx,dy,ds,tx,ty,ts;
+        internal void SyncPolicy(){
+            cage.Enabled=opt.EvolutionMode==Evolution.Loop;
+            cage.Checked=opt.Cage;manual.Checked=opt.Manual;
+        }
         int solid;bool applyColor;
         readonly Font heading;
         int S(int n){return (int)Math.Round(n*scale);}
@@ -64,8 +68,9 @@ sealed partial class Wallpaper {
             heading=new Font(Font.FontFamily,17*scale,FontStyle.Bold,GraphicsUnit.Pixel);
             Txt(L("轨道与光度","Dynamics and luminosity"),22,12,390,32,true);
             range=Input(L("边界 AU","Limit AU"),22,55,opt.EscapeAU,1,2000,2);
-            manual=Flag("越界后手动重启","Manual restart",194,52,opt.Manual);
-            cage=Flag("引力牢笼 · 反射边界","Reflecting cage",370,52,opt.Cage);
+            manual=Flag("终局后手动重启","Manual restart",194,52,opt.Manual);
+            cage=Flag("引力牢笼 · 仅循环","Cage · Loop only",370,52,opt.Cage);
+            cage.Enabled=opt.EvolutionMode==Evolution.Loop;
             a=Input("α  ×",22,94,opt.LightA,0,20,2);b=Input("β  ×",192,94,opt.LightB,0,20,2);c=Input("γ  ×",362,94,opt.LightC,0,20,2);
             Txt(L("距离以质心为原点。光度是相对各星本征光度的倍率。","Escape distance from barycentre. Light factors scale intrinsic luminosity."),22,124,544,25);
             Txt(L("质量与初值","Mass model"),22,157,126,32,true);
@@ -153,13 +158,13 @@ sealed partial class Wallpaper {
             opt.MassModel=mass.SelectedIndex;
             opt.Elements=custom.Checked?seed.Text:"";opt.Custom=custom.Checked;
             opt.LightA=(double)a.Value;opt.LightB=(double)b.Value;opt.LightC=(double)c.Value;
-            opt.EscapeAU=(double)range.Value;opt.Cage=cage.Checked;opt.Manual=manual.Checked;
+            opt.EscapeAU=(double)range.Value;opt.Cage=opt.EvolutionMode==Evolution.Loop&&cage.Checked;opt.Manual=manual.Checked;
             bool reopen=opt.English!=english.Checked&&app.desk!=null;
             opt.English=english.Checked;opt.Quick=quick.Checked;opt.NoAudit=!audit.Checked;opt.HideLoading=!loading.Checked;
             opt.ClockSize=(int)ts.Value;opt.ClockX=(int)tx.Value;opt.ClockY=(int)ty.Value;
             opt.InfoSize=(int)ds.Value;opt.InfoX=(int)dx.Value;opt.InfoY=(int)dy.Value;
             if(restart)app.NewUniverse(opt.Mode,opt.Seed);
-            else if(app.surface!=null){var f=app.surface.World.Live.F;f.Range=opt.EscapeAU/Flight.AU;f.Cage=opt.Cage;}
+            else if(app.surface!=null)app.surface.World.Live.ConfigureEvolution(opt);
             app.DeskChanged();if(app.desk!=null)app.desk.Sync();opt.Save();if(reopen){var old=app.desk.Selected;app.desk.Close();app.ShowDesk(old);}Close();
         }
         protected override void Dispose(bool disposing){

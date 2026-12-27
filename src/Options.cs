@@ -115,6 +115,8 @@ namespace Trisolar
         }
         // Zero tracks the primary monitor. Other choices store the longer edge in pixels.
         public int RenderEdge;
+        public int EvolutionMode;
+        public bool TrackDistant=true;
         public bool Cage,Manual,Minimal=true,English,Custom,Quick,NoAudit,HideLoading=true;
         public double EscapeAU=10.75,LightA=1,LightB=1,LightC=1;
         public string Elements="";
@@ -138,6 +140,9 @@ namespace Trisolar
                     Options s=(Options)new XmlSerializer(typeof(Options)).Deserialize(stream);
                     s.Seed=s.Mode==3?Scene.NextEventSeed(0):1;
                     s.UpgradeDisplay=s.LayoutVersion<5;
+                    if(s.View<0||s.View>2)s.View=0;
+                    if(s.EvolutionMode<0||s.EvolutionMode>2)s.EvolutionMode=Evolution.Novel;
+                    if(s.Cage)s.EvolutionMode=Evolution.Loop;
                     if(s.LayoutVersion<3)s.Minimal=!s.Clean&&s.Clock&&s.Chronicle;
                     s.NormalizeDisplay(s.LayoutVersion==0);
                     s.InitTails();

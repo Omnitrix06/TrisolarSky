@@ -13,6 +13,16 @@ namespace Trisolar
         public readonly Func<Universe,bool> At;
         ExampleOrbit(string title,int seed,double start,double speed,Func<Universe,bool> at)
         {Title=title;Seed=seed;Start=start;Speed=speed;At=at;}
+        internal static readonly ExampleOrbit[] Paths={
+            new ExampleOrbit("远星回归",3,6.2/Flight.YEAR,5.4,u=>u.F.Path.Returns>0),
+            new ExampleOrbit("主星更替",4,26/Flight.YEAR,2.1,u=>u.Transfers>0),
+            new ExampleOrbit("三星瓦解",1,13.3/Flight.YEAR,2.8,u=>u.F.Path.Ejected>=0)
+        };
+        internal static ExampleOrbit Get(int i){return i<All.Length?All[i]:Paths[i-All.Length];}
+        internal Universe Create(int index,int encounter){
+            if(index<All.Length)return new Universe(2,encounter>0?encounter:Seed,encounter>0?0:Start);
+            return new Universe(2,Seed,Start,1,new Options{Mode=2,MassModel=1,EvolutionMode=Evolution.Natural});
+        }
         public static readonly ExampleOrbit[] All={
             new ExampleOrbit("三日凌空",851,.53,.10,u=>u.Triple),
             new ExampleOrbit("三日连珠",158,8.93,.24,u=>u.Aligned),
@@ -45,7 +55,7 @@ namespace Trisolar
         double savedExtent,clipClock,hold,savedAngle;
         float savedFade;
         public void StartSample(int index,bool tour,int encounter=0,bool close=false){
-            var shot=ExampleOrbit.All[index];
+            var shot=ExampleOrbit.Get(index);
             if(Example<0){
                 live=U;savedSplit=Split;savedExtent=extent;savedAngle=angle;savedFade=fade;
             }
@@ -54,14 +64,13 @@ namespace Trisolar
             preparing=null;
             // Some examples start after 13,000 orbital steps. Keep presenting while they warm up.
             if(Interactive&&encounter==0&&shot.Start>0){
-                preparing=Task.Factory.StartNew(()=>new Universe(2,shot.Seed,shot.Start));
+                preparing=Task.Factory.StartNew(()=>shot.Create(index,0));
                 return;
             }
-            UseSample(new Universe(2,encounter>0?encounter:shot.Seed,encounter>0?0:shot.Start));
+            UseSample(shot.Create(index,encounter));
         }
         void UseSample(Universe sample){
-            U=sample;Split=null;fade=1;extent=1.75;
-            for(int j=0;j<4;j++)extent=Math.Max(extent,U.P[j].Length);
+            U=sample;Split=null;fade=1;extent=Framing();
             hud.NewOrbit();
         }
         public void EndSample(){
@@ -113,7 +122,7 @@ namespace Trisolar
             if(Example>=0){
                 if(U.Escape){if(!Tour)fade=(float)Math.Min(1,14-clipClock);return;}
                 if(hold>0){hold-=seconds;return;}
-                var shot=ExampleOrbit.All[Example];
+                var shot=ExampleOrbit.Get(Example);
                 double t=seconds*Universe.Rate*shot.Speed;
                 while(t>0&&!U.Escape&&!U.F.Active){
                     double dt=Math.Min(t,Universe.Dt);

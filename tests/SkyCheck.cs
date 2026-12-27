@@ -70,7 +70,7 @@ class SkyCheck
                     for(int j=0;j<1420;j++){scene.Advance(.1,false);if(scene.Observed)hit|=1<<scene.Example;}
                     Check(hit==1023 &&scene.Example==0 &&scene.Tour,"tour");
                     scene.EndSample();Check(scene.U==live,"live session lost");
-                    o.Mode=3;o.Seed=740;
+                    o.Mode=3;o.Seed=740;o.EvolutionMode=Evolution.Loop;
                     scene.NewSystem();
                     Universe first=scene.U;
                     for(int i=0;i<400 && scene.U==first;i++)scene.Advance(.1,false);

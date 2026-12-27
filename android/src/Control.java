@@ -44,7 +44,7 @@ public final class Control extends Activity {
             if(timeKey!=shownTime||t>=update){
                 Orbit o=world.now;
                 shownTime=timeKey;
-                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":Seeds.TITLE[world.demo])+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en)+
+                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":world.demo>=10&&world.preroll>0?"准备演化预览":world.title())+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en)+
                     (page==4?"\nα "+(int)Math.toDegrees(o.alt[0])+"°     β "+(int)Math.toDegrees(o.alt[1])+"°     γ "+(int)Math.toDegrees(o.alt[2])+"°     大气 "+Math.round(o.air*100)+" %":""));
                 update=t+500;
             }
@@ -152,7 +152,8 @@ public final class Control extends Activity {
         if(k.equals("pause")){World.paused=n!=0;SkyService.sessionChanged();}
         else if(k.equals("minimal")){
             prefs.edit().putInt(k,n).putInt("clean",0).apply();select(0);
-        }else prefs.edit().putInt(k,n).apply();
+        }else if(k.equals("cage"))prefs.edit().putInt("evolution",Evolution.Loop).putInt(k,n).apply();
+        else prefs.edit().putInt(k,n).apply();
         if(k.equals("english")){recreate();return;}
         refresh();
     }
@@ -182,7 +183,7 @@ public final class Control extends Activity {
         button(line,items[get(key,def)]+"  ▾",false,()->new AlertDialog.Builder(this).setTitle(heading)
             .setSingleChoiceItems(items,get(key,def),(dialog,i)->{
                 if(key.equals("bg")&&i==5){pick();dialog.dismiss();return;}
-                if(key.equals("massModel"))prefs.edit().putInt(key,i).putInt("config",get("config",0)+1).apply();else if(key.equals("mode"))prefs.edit().remove("rows").remove("custom").putInt("config",get("config",0)+1).putInt("mode",i).apply();else put(key,i);refresh();dialog.dismiss();select(page);
+                if(key.equals("evolution")&&i!=Evolution.Loop)prefs.edit().putInt(key,i).putInt("cage",0).apply();else if(key.equals("massModel"))prefs.edit().putInt(key,i).putInt("config",get("config",0)+1).apply();else if(key.equals("mode"))prefs.edit().remove("rows").remove("custom").putInt("config",get("config",0)+1).putInt("mode",i).apply();else put(key,i);refresh();dialog.dismiss();select(page);
             }).show());
     }
     void select(int i){
@@ -287,7 +288,7 @@ public final class Control extends Activity {
     }
     void motion(){
         boolean en=get("english",0)==1;
-        title(en?"Wallpaper · 2.9.4":"壁纸运行方式  ·  2.9.4");
+        title(en?"Wallpaper · 3.0.0":"壁纸运行方式  ·  3.0.0");
         choose(en?"When hidden":"桌面不可见时","covered",RunPolicy.LOW,en?
             new String[]{"Keep running","Pause · Fast","Pause · Low RAM"}:
             new String[]{"后台继续演算","暂停 · 快速恢复","暂停 · 省内存"});
@@ -302,6 +303,18 @@ public final class Control extends Activity {
         toggle("暂停实况","pause",0);
         hint(en?"Screen off pauses every mode.":"熄屏后三种模式都停止，返回后不补算。1× 每秒约 49 个模拟日。");
         choose("轨道模式","mode",0,World.MODES);
+        int def=get("cage",0)==1?Evolution.Loop:Evolution.Novel;
+        choose(en?"Evolution":"星系演化","evolution",def,en?new String[]{"Novel","Natural","Loop"}:new String[]{"小说模式","自然演化","循环观赏"});
+        hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
+            new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
+        toggle(en?"Track off-screen bodies":"远距天体指示","beacons",1);
+        hint(en?"Distance to barycentre. ↗ outward, ↘ inward.":"屏外标记显示方位和距质心距离。↗ 远离，↘ 靠近。");
+        title(en?"Orbit replay · 14 s":"演化预览  ·  每段 14 秒");
+        LinearLayout paths=row(panel);
+        for(int j=0;j<3;j++){
+            final int id=j;
+            button(paths,en?new String[]{"Return","Host","Breakup"}[j]:World.PATHS[j],false,()->{world.example(10+id,false);update=0;preview.invalidate();});
+        }
         hint(World.INTRO[get("mode",0)]);
         if(get("custom",0)==0&&(get("mode",0)==0||get("mode",0)==2)){
             choose("天体质量","massModel",1,new String[]{"旧版质量","小说近似","南门二参考"});
@@ -310,7 +323,9 @@ public final class Control extends Activity {
         choose("时间流速","speed",2,new String[]{"0.25 ×","0.5 ×","1 ×","2 ×","4 ×","8 ×","0.002 × 慢放"});
         choose("观测视角","view",get("rotate",0),en?new String[]{"Fixed","Orbit","Follow touch"}:
             new String[]{"固定视角","缓慢环绕","跟随触摸"});
-        if(world.view==2)hint("在主屏滑动改变视角，部分桌面会拦截触摸事件。");
+        if(world.view==0)hint(en?"Fixed center and scale keep past positions in place.":"锁定中心与比例，旧尾迹保持原位。");
+        else if(world.view==1)hint(en?"One turn in 150 s with automatic framing.":"约 150 秒转一圈，自动取景。");
+        else hint("在主屏滑动改变视角，部分桌面会拦截触摸事件。");
         toggle(get("english",0)==1?"Auto close-up":"自动终结特写","endFocus",0);
         LinearLayout views=row(panel);
         button(views,"预览终结特写",false,()->{world.example(8,false);world.previewFocus=true;update=0;});
@@ -340,8 +355,8 @@ public final class Control extends Activity {
     void lab(){
         title("演算实验室  /  Orbit Lab");
         button(row(panel),get("custom",0)==0?"编辑文明种子":"自定义初值已开启 · 编辑或恢复",false,this::seedEditor);
-        toggle("越界后手动重启","manual",0);
-        toggle("引力牢笼 · 人为反射边界","cage",0);
+        toggle(get("english",0)==1?"Manual restart":"终局后手动重启","manual",0);
+        if(get("evolution",get("cage",0)==1?2:0)==Evolution.Loop)toggle("引力牢笼 · 人为反射边界","cage",0);
         slider("边界 0.01 AU","range",1075,100,5000,"");
         for(int j=0;j<3;j++)slider("光度 × "+Orbit.HOST[j],"L"+j,100,0,500,"%");
         hint("位置以质心为原点。光度按各星本征值的百分比设置，调整后续算。");

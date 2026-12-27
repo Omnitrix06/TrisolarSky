@@ -23,7 +23,11 @@ final class World {
     final boolean owner;
     Orbit now,live;
     int mode,generation,fps,demo=-1,config,view;
-    double speed,clock,freeze;
+    double speed,clock,freeze,preroll;
+    static final String[] PATHS={"远星回归","主星更替","三星瓦解"};
+    static final int[] PATH_IDS={3,4,1};
+    static final double[] YEARS={6.2,26,13.3},RATE={5.4,2.1,2.8};
+    String title(){return demo<10?Seeds.TITLE[demo]:PATHS[demo-10];}
     boolean cycle,hit,manual,previewFocus;
     double touchAngle,touchTilt;
 
@@ -37,13 +41,22 @@ final class World {
     }
     int get(String name,int def){return prefs.getInt(name,def);}
     boolean on(String name){return get(name,1)!=0;}
+    void evolution(Orbit u){
+        int mode=get("evolution",get("cage",0)==1?Evolution.Loop:Evolution.Novel);
+        u.f.Path.Configure(mode);
+        u.f.Cage=mode==Evolution.Loop&&get("cage",0)==1;
+        u.f.Range=get("range",1075)/250.;
+        if(u.f.Escaped&&mode!=Evolution.Loop)u.gone=u.f.Escaped=false;
+        if(u.f.Path.Ejected>=0&&!u.f.Collision&&!u.broken&&!u.f.Escaped)u.gone=mode==Evolution.Novel;
+        if(!u.gone){u.ending=0;if(owner)waiting=false;}
+    }
     Orbit create(int kind,int seed,double pre,int first){
         try{
             boolean run=demo<0;
             String rows=run&&get("custom",0)==1?prefs.getString("rows",""):null;
             double[] lights=run?new double[]{get("L0",100)*.01,get("L1",100)*.01,get("L2",100)*.01}:null;
-            Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):0);
-            if(run){next.f.Cage=get("cage",0)==1;next.f.Range=get("range",1075)/250.;}
+            Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):demo>=10?1:0);
+            if(run)evolution(next);
             if(owner){
                 if(now!=null){next.counts.Inherit(now.counts);next.book=now.book;}
                 next.note("新星系 "+(next.custom?"自定义":seed));history=next.book;waiting=false;
@@ -58,7 +71,7 @@ final class World {
         view=get("view",get("rotate",0));manual=get("manual",0)!=0;
         if(view!=2){touchAngle=touchTilt=0;}
         if(now!=null&&mode==get("mode",0)&&generation==selection&&config==get("config",0)){
-            Orbit u=demo<0?now:live;u.f.Cage=get("cage",0)==1;u.f.Range=get("range",1075)/250.;
+            Orbit u=demo<0?now:live;evolution(u);
             if(u.mode<2||u.seed!=9004||u.custom)for(int i=0;i<3;i++)u.f.Lum[i]=get("L"+i,100)*.01;
             return;
         }
@@ -72,7 +85,11 @@ final class World {
         if(n<0){if(live!=null)now=live;live=null;cycle=false;demo=-1;return;}
         if(demo<0)live=now;
         demo=n;cycle=tour;hit=false;clock=freeze=0;
-        now=create(2,Seeds.ID[n],Seeds.START[n],1);
+        if(n>=10){
+            now=create(2,PATH_IDS[n-10],0,1);
+            now.f.Path.Configure(Evolution.Natural);
+            preroll=YEARS[n-10]/Flight.YEAR;
+        }else now=create(2,Seeds.ID[n],Seeds.START[n],1);
     }
     void encounterDemo(int seed){
         if(owner)return;
@@ -85,10 +102,20 @@ final class World {
         if(paused&&demo<0)return;
         if(now.closeSeconds<6)now.closeSeconds+=dt;
         if(demo>=0){
+            if(demo>=10&&preroll>0){
+                // Warm up in small batches, never block the launcher on a whole orbit.
+                long stop=System.nanoTime()+3000000;
+                do{
+                    double warm=Math.min(preroll,Orbit.DT*64);
+                    now.advance(warm);preroll-=warm;
+                }while(preroll>0&&System.nanoTime()<stop);
+                return;
+            }
             clock+=dt;
             if(clock>=14){example(cycle?(demo+1)%10:-1,cycle);return;}
             if(now.f.Active){now.encounter(dt);if(!now.f.Active){hit=true;freeze=14;if(!cycle&&now.gone)clock=Math.max(13,clock);}return;}
             if(now.gone)return;
+            if(demo>=10){now.advance(dt*Orbit.RATE*RATE[demo-10]);return;}
             if(freeze>0){freeze-=dt;return;}
             double x=dt*Orbit.RATE*Seeds.SPEED[demo];
             while(x>0&&!now.gone&&!now.f.Active){

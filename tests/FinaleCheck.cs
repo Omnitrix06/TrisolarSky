@@ -39,7 +39,7 @@ class FinaleCheck {
     [STAThread] static int Main(){
         try{
             Surface.SetProcessDPIAware();Application.EnableVisualStyles();
-            var o=new Options{Mode=3,Seed=740};o.InitTails();o.SetAllLengths(0);
+            var o=new Options{EvolutionMode=Evolution.Loop,Mode=3,Seed=740};o.InitTails();o.SetAllLengths(0);
             using(var f=new Surface(new Rectangle(0,0,1600,900),o,false)){
                 var s=f.World;
                 Check(!o.EndFocus,"default auto close-up");

@@ -41,13 +41,20 @@ namespace Trisolar
             surface=new Surface(new Rectangle(0,0,1920,1080),o,false);
             var scene=surface.World;var sim=scene.U;var t=sim.Time;
             desk=new ControlDesk(this);desk.Opacity=0;desk.ShowInTaskbar=false;desk.Show();Application.DoEvents();
-            for(int i=0;i<5;i++){
+            for(int i=0;i<6;i++){
                 desk.Page(i);desk.UpdatePicture(surface.PreviewFrame(testTime));Application.DoEvents();
                 using(var ui=new Bitmap(desk.Width,desk.Height)){
                     desk.DrawToBitmap(ui,new Rectangle(Point.Empty,desk.Size));
                     ui.Save("work/control"+i+".png",ImageFormat.Png);
                 }
             }
+            Find<Button>(desk,"自然演化").PerformClick();
+            Verify(o.EvolutionMode==Evolution.Natural&&sim.F.Path.Policy==Evolution.Natural&&scene.U==sim,"natural");
+            Find<Button>(desk,"循环观赏").PerformClick();
+            Verify(o.EvolutionMode==Evolution.Loop&&sim.F.Path.Policy==Evolution.Loop,"loop");
+            Find<Button>(desk,"小说模式").PerformClick();
+            Verify(o.EvolutionMode==Evolution.Novel&&sim.F.Path.Policy==Evolution.Novel,"novel");
+            desk.Page(4);
             o.Clean=true;o.Halos=false;
             string[] bodies={"恒星  α","恒星  β","恒星  γ","行星"};
             for(int i=0;i<4;i++){

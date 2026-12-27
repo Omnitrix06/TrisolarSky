@@ -25,7 +25,11 @@ final class SkyPaint {
     final int[] length=new int[4],width=new int[4],luma=new int[4],hue=new int[4],fade=new int[4];
     int mask,opacity,stars,light,density,drift,background=-1,detail;
     int backdropKey,clockPosition,solid;
-    boolean blink,fit,en,minimal,compact,audit,clean;
+    boolean blink,fit,en,minimal,compact,audit,clean,beacons;
+    double ox,oy,oz;
+    final int[] flagKeys={-1,-1,-1,-1};
+    final String[] flags=new String[4];
+    final float[] flagX=new float[4],flagY=new float[4];
     final int[] left=new int[7],top=new int[7],scale=new int[7];
     final float[] px=new float[7],py=new float[7];
     int infoX,infoY,infoSize;
@@ -85,6 +89,7 @@ final class SkyPaint {
         mask=world.get("elements",World.DEFAULT);
         clockPosition=world.get("clockPosition",22);
         if(clean)mask&=0xe000;
+        beacons=world.on("beacons");java.util.Arrays.fill(flagKeys,-1);
         opacity=world.get("opacity",100);stars=world.get("density",70);
         light=world.get("light",100);density=world.get("starLight",70);
         drift=world.get("drift",15);blink=world.on("blink");fit=world.get("fit",0)==1;
@@ -209,8 +214,9 @@ final class SkyPaint {
         c.drawText(str,u,v,paint);
     }
     void project(int j,double a,double b,double d){
+        a-=ox;b-=oy;d-=oz;
         double xx=a*ca-b*sa,yy=a*sa+b*ca;
-        float fac=(float)(ratio/(1-.064*(d*ct-yy*st)));
+        float fac=(float)(ratio/(1-max(-.33,min(.33,.064*(d*ct-yy*st)))));
         x[j]=cx+((float)xx*fac-panX)*lens;y[j]=cy+((float)(yy*ct+d*st)*fac-panY)*lens;
     }
     void trail(Canvas c,Orbit o,int j){
@@ -318,7 +324,16 @@ final class SkyPaint {
         positions();
         if(world.demo<0){cx=px[0];cy=py[0];}
         double range=o.mode==1?2.12:1.75;
-        for(int i=0;i<12;i+=3)range=max(range,Orbit.norm(o.p,i));
+        if(world.view==0&&world.demo<0){
+            // No translation or rescaling of historical samples in fixed view.
+            ox=oy=oz=0;
+        }else if(o.f.Path.Policy==Evolution.Loop){
+            ox=oy=oz=0;
+            for(int i=0;i<12;i+=3)range=max(range,Orbit.norm(o.p,i));
+        }else{
+            range=o.f.Path.Frame(o.f,range);
+            double[] centre=o.f.Path.Centre;ox=centre[0];oy=centre[1];oz=centre[2];
+        }
         double angle=.35+o.angle+(world.demo<0?world.touchAngle:0);
         ca=cos(angle);sa=sin(angle);ct=.645;st=.764;
         if(world.demo<0&&world.touchTilt!=0){ct=cos(.87+world.touchTilt);st=sin(.87+world.touchTilt);}
@@ -341,9 +356,39 @@ final class SkyPaint {
             if(focus>0||o.debris!=null)field(c,o,ms);else sun(c,3);
         }
         if(focus>0&&show(14)&&(mask&0x1fff)!=0)overview(c);
+        if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
         if(o.gone&&world.demo<0&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+    }
+    void edge(Canvas c,Orbit o){
+        float mx=s*53,my=s*24,a=min(sw-mx,max(mx,cx)),b=min(sh-my,max(my,cy));
+        int used=0;
+        for(int i=0;i<4;i++){
+            if(!show(i==3?15:14)||x[i]>=0&&x[i]<sw&&y[i]>=0&&y[i]<sh)continue;
+            float dx=x[i]-a,dy=y[i]-b;
+            float t=min((dx>=0?sw-mx-a:a-mx)/max(.001f,abs(dx)),(dy>=0?sh-my-b:b-my)/max(.001f,abs(dy)));
+            float u=a+t*dx,v=b+t*dy,base=v;
+            for(int n=0;n<7;n++){
+                boolean clear=true;
+                for(int m=0;m<used;m++)if(abs(u-flagX[m])<101*s&&abs(v-flagY[m])<21*s)clear=false;
+                if(clear&&v>=my&&v<=sh-my)break;
+                v=base+(n%2==0?1:-1)*(1+n/2)*23*s;
+            }
+            flagX[used]=u;flagY[used++]=v;
+            int j=i*3,dist=(int)min(999999,round(Orbit.norm(o.p,j)*Flight.AU*10));
+            boolean back=o.p[j]*o.v[j]+o.p[j+1]*o.v[j+1]+o.p[j+2]*o.v[j+2]<0;
+            int key=dist*2+(back?1:0);
+            if(key!=flagKeys[i]){
+                flags[i]=(i==3?(en?"P":"行星"):Orbit.HOST[i])+(back?" ↘ ":" ↗ ")+(dist/10.)+" AU";
+                flagKeys[i]=key;
+            }
+            tint(0xff08111e,170*opacity/100);c.drawRect(u-50*s,v-10*s,u+50*s,v+10*s,paint);
+            c.save();c.translate(u-41*s,v);c.rotate((float)toDegrees(atan2(dy,dx)));
+            tint(bodies[i],230*opacity/100);paint.setStrokeWidth(1.4f*s);
+            c.drawLine(-2*s,-3*s,2*s,0,paint);c.drawLine(2*s,0,-2*s,3*s,paint);c.restore();
+            text(c,flags[i],u+5*s,v+3.5f*s,10,bodies[i],240);
+        }
     }
     void hud(Canvas c,Orbit o,long ms){
         long tick=System.currentTimeMillis()/60000;
@@ -376,7 +421,9 @@ final class SkyPaint {
             if(show(8)){
                 String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();
                 if(world.demo==7&&o.debris==null&&o.counts.Current[EventCounts.PASS]!=0)event=(o.f.LastFraction<.99?"部分剥离":"完整幸存")+"   "+round(o.f.LastFraction*100)+"%";
-                banner=world.demo<0||world.demo==7?event:"演示   /   "+Seeds.TITLE[world.demo]+"   ·   "+event;
+                if(world.demo>=10)event=world.preroll>0?"演算中…":o.f.Path.Ejected>=0?o.state():world.demo==10?
+                    "γ "+round(Orbit.norm(o.p,6)*Flight.AU*10)/10.+" AU"+(o.f.Path.Returns>0?" 已返回":""):world.demo==11?"主星更替 "+o.transfers:"α "+round(Orbit.norm(o.p,0)*Flight.AU*10)/10.+" AU";
+                banner=world.demo<0||world.demo==7?event:"演示   /   "+world.title()+"   ·   "+event;
                 if(en)banner=o.debris==null?Terms.Text(o.sky()):Terms.Text(o.state())+"   "+round(100*o.debris.Bound)+"%";
             }
         }

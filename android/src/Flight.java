@@ -6,6 +6,7 @@ final class Flight {
     public final double[] P=new double[12],V=new double[12],M=new double[4],Lum={1,1,1},Radius=new double[4];
     public double Range=4.30,Initial,Error,Clock,Core=.32,Lost,Crust=.02,Spin=1,LastFraction=1;
     public int Star=-1,Substeps;
+    public final Evolution Path=new Evolution();
     public boolean Cage,Collision,Escaped,Consumed,Dispersed,Recaptured,Inside,Active;
     public Particles Cloud;
     public static double Stellar(double m){return SUN*Math.pow(m,.8);}
@@ -86,7 +87,8 @@ final class Flight {
             elapsed+=h;Clock+=h;Substeps++;
         }
         if(Inside&&Star>=0&&Distance2(3*Star,9)>4*Roche(Star)*Roche(Star))Inside=false;
-        for(int i=0;i<12;i+=3){
+        Path.Observe(this);
+        if(Path.Policy==Evolution.Loop)for(int i=0;i<12;i+=3){
             double r2=P[i]*P[i]+P[i+1]*P[i+1]+P[i+2]*P[i+2];
             if(r2<=Range*Range)continue;
             if(!Cage){Escaped=true;break;}

@@ -24,7 +24,7 @@ class EventCheck {
             c.Clear();c.Sky(2,1,1);Check(c.Total.Sum()==0,"mid-event reset");
             c.Sky(0,0,3);c.Sky(2,1,1);Check(c.Total.Sum()==4,"re-entry");
             Surface.SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            var o=new Options{Mode=3,Seed=740,Speed=8};
+            var o=new Options{EvolutionMode=Evolution.Loop,Mode=3,Seed=740,Speed=8};
             using(var frame=new Surface(new Rectangle(0,0,800,450),o,false)){
                 Scene scene=frame.World;
                 var live=scene.Live;

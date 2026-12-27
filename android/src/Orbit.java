@@ -134,7 +134,10 @@ final class Orbit {
     boolean eco,custom;
     double sterile,passLeft;
     String state(){
-        return f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
+        return f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Path.Ejected>=0?"三星瓦解 · "+HOST[f.Path.Ejected]+" 逃逸":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
+    }
+    void crossing(int mask,String message){
+        for(int i=0;i<4;i++)if((mask&(1<<i))!=0)note((i==3?"行星":HOST[i])+" · "+message);
     }
     void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
     void advance(double dt){
@@ -147,6 +150,12 @@ final class Orbit {
             if(++steps%SAMPLE==0)sample();
             if(f.Active){debris=f.Cloud;left=0;counts.Hit(EventCounts.PASS);note(state());}
             else if(f.Collision||f.Escaped){gone=true;counts.Hit(f.Collision?EventCounts.CRASH:EventCounts.EXIT);note(state());}
+            else{
+                Evolution track=f.Path;
+                if(track.Crossings!=0){counts.Hit(EventCounts.EXIT);crossing(track.Crossings,"飞出观测范围");}
+                if(track.Reentries!=0)crossing(track.Reentries,"返回观测范围");
+                if(track.NewlyEjected){gone=track.Policy==Evolution.Novel;note(state());}
+            }
         }
     }
     void encounter(double seconds){

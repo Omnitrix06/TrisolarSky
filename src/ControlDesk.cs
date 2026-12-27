@@ -43,8 +43,8 @@ namespace Trisolar
             readonly PictureBox picture;
             readonly Label state,details,skyStatus;
             readonly Button pause,tour;
-            readonly Panel[] pages=new Panel[5];
-            readonly Button[] tabs=new Button[5];
+            readonly Panel[] pages=new Panel[6];
+            readonly Button[] tabs=new Button[6];
             readonly List<Action> updates=new List<Action>();
             readonly List<Bitmap> images=new List<Bitmap>();
             bool syncing;
@@ -118,8 +118,8 @@ namespace Trisolar
                 var done=Btn(this,"完成",317,507,137,40,Close);
                 done.BackColor=Chosen;done.ForeColor=Accent;CancelButton=done;
                 Controls.Add(new Label{Bounds=R(474,18,1,530),BackColor=Line});
-                string[] names={"桌面元素","宇宙背景","演算与系统",opt.English?"Layout":"布局",opt.English?"Colors":"配色"};
-                int[] offsets={0,86,172,276,344,410};
+                string[] names=opt.English?new[]{"Display","Sky","System","Layout","Colors","Evolve"}:new[]{"桌面元素","宇宙背景","演算与系统","布局","配色","演化"};
+                int[] offsets={0,76,152,242,298,354,410};
                 for(int j=0;j<tabs.Length;j++){
                     int i=j;tabs[j]=Btn(this,names[j],488+offsets[j],16,offsets[j+1]-offsets[j]-6,38,()=>Page(i));tabs[j].Font=caption;
                     pages[j]=new Panel{Bounds=R(488,70,404,494)};Controls.Add(pages[j]);
@@ -127,7 +127,7 @@ namespace Trisolar
                 Elements(pages[0]);
                 skyStatus=Backgrounds(pages[1]);
                 SystemPage(pages[2]);
-                LayoutPage(pages[3]);ColorPage(pages[4]);
+                LayoutPage(pages[3]);ColorPage(pages[4]);EvolutionPage(pages[5]);
                 Page(0);
             }
             public void UpdatePicture(Bitmap frame){
@@ -140,6 +140,7 @@ namespace Trisolar
                 tour.Text=Local(sc.Example>=0?"回到实况":"轮播全部天象");
                 if(Selected==1)SkyHint();
                 if(Selected==2)UpdatePreviewAction();
+                if(Selected==5)EvolutionState(sc);
             }
             public void Page(int n){
                 Selected=n;picture.Cursor=n==3?Cursors.SizeAll:Cursors.Default;picture.Invalidate();
@@ -260,6 +261,41 @@ namespace Trisolar
                 endPreview.Text=active?(opt.English?"Stop preview":"结束预览 · 回实况"):Local("预览终结特写");
                 AccentButton(endPreview,active);
             }
+            Label evolutionStatus;
+            void EvolutionState(Scene sc){
+                Universe u=sc.U;var path=u.F.Path;
+                string line=u.Escape||path.Ejected>=0?u.Status:path.Outside==0?"观测范围内":"远距跟踪中";
+                if(opt.English)line=u.Escape||path.Ejected>=0?(path.Ejected>=0?"Triple disrupted":Terms.Text(line)):path.Outside==0?"In range":"Tracking";
+                evolutionStatus.Text=(sc.Example>=0?(opt.English?"Preview":"预览"):(opt.English?"Live":"实况"))+"   ·   "+line+
+                    (opt.English?"     Out ":"     越界 ")+path.Departures+(opt.English?"   Back ":"   返回 ")+path.Returns;
+            }
+            void EvolutionPage(Panel p){
+                bool en=opt.English;
+                Txt(p,en?"Evolution   /   Live system":"星系演化    /    切换策略保留当前轨道",0,0,404,26,Ink);
+                ChoiceRow(p,34,en?new[]{"Novel","Natural","Loop"}:EvolutionNames,()=>opt.EvolutionMode,app.SetEvolution);
+                var desc=Txt(p,"",0,76,404,48,Accent,caption);
+                string[] tips=en?new[]{"Distant stars can return. Restart after a sustained escape from a bound pair.","Keep following the binary, escaping star and planet after breakup.","End at the observation radius. Only Loop allows a reflecting cage."}:
+                    new[]{"越界后继续演算。判定恒星脱离双星、三星瓦解后换星系。","三星瓦解后仍跟踪双星、远星与行星。碰撞、吞噬或完全解体仍结束本轮。","天体越过设定半径即结束本轮。只在此模式下可开启反射边界。"};
+                updates.Add(()=>desc.Text=tips[opt.EvolutionMode]);
+                Toggle(p,en?"Edge tracking":"远距天体指示",0,134,()=>opt.TrackDistant,v=>opt.TrackDistant=v);
+                Toggle(p,en?"Manual restart":"终局后手动重启",206,134,()=>opt.Manual,v=>opt.Manual=v);
+                Txt(p,en?"Off-screen tags show direction and barycentric distance. ↗ out, ↘ back.":"屏外标记显示方位与距质心距离。↗ 远离，↘ 靠近。",0,175,404,28,Soft,caption);
+                var range=Btn(p,"",0,215,404,36,app.ShowLab);
+                updates.Add(()=>range.Text=(en?"Observation radius":"观测半径")+"     "+opt.EscapeAU.ToString("F2")+" AU       /       "+(en?"Orbit Lab":"演算实验室"));
+                evolutionStatus=Txt(p,"",0,259,404,32,Accent,caption);
+                updates.Add(()=>{if(app.surface!=null)EvolutionState(app.surface.World);});
+                Txt(p,en?"Replay    /    14 s each":"真实轨道预览    /    每段 14 秒",0,313,404,30,Ink,title);
+                for(int j=0;j<3;j++){
+                    int n=j;
+                    var b=Btn(p,en?new[]{"Return","New host","Breakup"}[n]:ExampleOrbit.Paths[n].Title,137*n,353,130,38,()=>{
+                        app.SelectSample(ExampleOrbit.All.Length+n,false);
+                        WindowState=FormWindowState.Minimized;
+                    });
+                    b.Font=caption;
+                }
+                Txt(p,en?"Isolated simulations. Return to live automatically.":"独立初值，按自然演化回放，结束后自动返回原实况。",0,399,404,30,Soft,caption);
+                Btn(p,en?"Back to live":"结束预览，回到实况",0,447,404,37,()=>app.SelectSample(-1,false));
+            }
             void SystemPage(Panel p){
                 Txt(p,"轨道模式    切换模式会从第 1 号文明开始",0,0,404,21,Soft,caption);
                 ChoiceRow(p,22,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
@@ -268,7 +304,9 @@ namespace Trisolar
                 updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes."}[opt.Mode]:descriptions[opt.Mode]);
                 Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,81,404,22,Soft,caption);
                 ChoiceRow(p,104,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
-                Txt(p,"观测视角",0,142,404,22,Soft,caption);
+                var camera=Txt(p,"观测视角",0,142,404,22,Soft,caption);
+                string[] cameraHints=opt.English?new[]{"Fixed center and scale","One turn in 150 s · auto framing","Pointer and auto framing"}:new[]{"锁定中心与比例，旧尾迹保持原位","约 150 秒转一圈，自动取景","随指针转动，自动取景"};
+                updates.Add(()=>camera.Text=(opt.English?"Camera    ·    ":"观测视角    ·    ")+cameraHints[opt.View]);
                 ChoiceRow(p,165,Views,()=>opt.View,app.SetView);
                 Txt(p,"帧率上限",0,203,404,22,Soft,caption);
                 ChoiceRow(p,226,Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,opt.Fps),i=>opt.Fps=FrameRates[i]);
