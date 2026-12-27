@@ -62,13 +62,32 @@ class LayerCheck {
             Require(world.SkyLayer.BackgroundUpdates==start+1,"background controls stale");
             Console.WriteLine("Background updates {0}/180 with foreground running. Fast, static and re-enable OK",updates);
             var time=u.Time;
-            using(var b=s.PreviewFrame(now))Require(b.Width>0&&s.Composed,"thumbnail detached layers");
+            var position=u.P[3];
+            int head=u.Head;
+            double phase=world.SkyLayer.phase;
+            s.Sleep();s.Sleep();
+            Require(s.Sleeping&&!s.HasGL&&s.retained==null,"sleep retained graphics");
+            using(var b=s.PreviewFrame(now)){
+                Require(b.Width==864&&b.Height==486&&s.Composed&&!s.HasGL,"thumbnail opened GL");
+                int bright=0;
+                for(int y=0;y<b.Height;y+=3)for(int x=0;x<b.Width;x+=3)
+                    if(b.GetPixel(x,y).R>100)bright++;
+                Require(bright>5,"empty layered preview");
+            }
+            Require(s.World==world&&world.U==u&&u.Time==time&&u.Head==head&&
+                    (u.P[3]-position).Sq==0&&world.SkyLayer.phase==phase,"wake advanced scene");
             using(var b=s.Capture(now))Require(b.Width==960&&s.Composed,"capture detached layers");
             o.FullRedraw=true;s.Frame(now);Require(!s.Composed&&s.retained==null,"manual switch");
             o.FullRedraw=false;s.Frame(now);Require(s.Composed,"re-enable");
             o.SetAllLengths(1);s.Frame(now);Require(!s.Composed,"trails");
             o.SetAllLengths(0);s.Frame(now);Require(s.Composed,"back from tails");
             s.SetResolution(800);s.Frame(now);Require(!s.Composed,"scaled frame");
+            for(int i=0;i<3;i++){
+                s.Sleep();
+                Require(!s.HasGL&&s.Sleeping,"GL context still active");
+                using(var b=s.Capture(now))Require(b.Width==800&&b.Height==450&&s.HasGL&&!s.Sleeping,"lost GL target");
+                Require(GL.glGetError()==0&&u.Time==time,"GL resume changed state");
+            }
             s.SetResolution(0);s.Frame(now);Require(s.Composed,"native frame");
             Require(world.U==u&&u.Time==time&&s.LayerError==null&&GL.glGetError()==0,"switching altered simulation or failed");
             using(var test=new Surface(new Rectangle(0,0,140,90),o,false))

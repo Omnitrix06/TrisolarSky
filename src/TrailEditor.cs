@@ -100,6 +100,7 @@ namespace Trisolar
         readonly Label status;
         readonly TrailPreview preview;
         readonly Timer refresh=new Timer();
+        internal void RefreshLive(bool on){refresh.Enabled=on;}
         readonly Font body=new Font("Microsoft YaHei UI",10f),small=new Font("Microsoft YaHei UI",9f);
         TailStyle Current{get{return opt.Tails[Index];}}
         bool busy;

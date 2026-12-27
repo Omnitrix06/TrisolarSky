@@ -23,6 +23,7 @@ sealed partial class Wallpaper {
         readonly float scale;
         readonly Color panel=Color.FromArgb(24,39,58),cyan=Color.FromArgb(126,224,230),muted=Color.FromArgb(176,195,218);
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=500};
+        internal void RefreshLive(bool on){timer.Enabled=on;}
         readonly Label readout,ranking;
         readonly TextBox seed;
         readonly ComboBox mass;

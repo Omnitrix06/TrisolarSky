@@ -360,6 +360,15 @@ namespace Trisolar
             }
             GL.Over();
         }
-        public void Dispose(){if(galaxy!=null)galaxy.Dispose();if(far!=null)far.Dispose();if(near!=null)near.Dispose();GL.Free(ref texture);GL.Free(ref point);GL.Free(ref glint);}
+        internal void ReleaseGraphics(){
+            if(far!=null){far.Dispose();far=null;}
+            if(near!=null){near.Dispose();near=null;}
+            current=textureKey=-1;
+            GL.Free(ref texture);GL.Free(ref point);GL.Free(ref glint);
+        }
+        public void Dispose(){
+            ReleaseGraphics();
+            if(galaxy!=null){galaxy.Dispose();galaxy=null;}
+        }
     }
 }

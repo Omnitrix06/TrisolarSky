@@ -7,11 +7,11 @@ using System.Runtime.InteropServices;
 namespace Trisolar {
     // Retained desktop layers. The device is private to the wallpaper window.
     // Windows SDK: dcomp.h, d3d11.h, dxgi.h. No runtime DLL beyond Windows itself.
-    sealed class Composition:IDisposable {
+    sealed partial class Composition:IDisposable {
         [DllImport("d3d11.dll")]static extern int D3D11CreateDevice(IntPtr adapter,int driver,IntPtr sw,int flags,IntPtr levels,int n,int sdk,out IntPtr device,IntPtr level,out IntPtr context);
         [DllImport("dcomp.dll")]static extern int DCompositionCreateDevice(IntPtr rendering,ref Guid id,out IntPtr device);
         [StructLayout(LayoutKind.Sequential)]struct Box {public int X,Y,Z,Right,Bottom,Back;}
-        [StructLayout(LayoutKind.Sequential)]struct Matrix {public float A,B,C,D,X,Y;}
+        [StructLayout(LayoutKind.Sequential)]internal struct Matrix {public float A,B,C,D,X,Y;}
         delegate int CreateTarget(IntPtr comp,IntPtr window,int top,out IntPtr target);
         delegate int Create(IntPtr comp,out IntPtr result);
         delegate int CreateSurface(IntPtr comp,int w,int h,int format,int alpha,out IntPtr result);
@@ -44,7 +44,11 @@ namespace Trisolar {
         internal Composition(IntPtr window){
             IntPtr dxgi=IntPtr.Zero;
             try{
-                Check(D3D11CreateDevice(IntPtr.Zero,1,IntPtr.Zero,32,IntPtr.Zero,0,7,out device,IntPtr.Zero,out context));
+                // The producer only uploads CPU bitmaps. A WARP upload device
+                // avoids a second hardware worker pool for these sparse copies.
+                // DirectComposition still animates and blends the desktop layers.
+                const int warp=5,bgra=32,noExtraThreads=8;
+                Check(D3D11CreateDevice(IntPtr.Zero,warp,IntPtr.Zero,bgra|noExtraThreads,IntPtr.Zero,0,7,out device,IntPtr.Zero,out context));
                 var id=new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
                 Check(Marshal.QueryInterface(device,ref id,out dxgi));
                 id=new Guid("c37ea93a-e7aa-450d-b16f-9746cb0407f3");
@@ -65,8 +69,8 @@ namespace Trisolar {
             internal IntPtr visual,alpha,surface;
             internal int width,height,version;
             internal object source;
-            Matrix matrix;
-            float strength=1;
+            internal Matrix matrix;
+            internal float strength=1;
             readonly bool topLevel;
             internal Tile(Composition owner,IntPtr parent){
                 try{
@@ -201,6 +205,8 @@ namespace Trisolar {
         }
         public void Dispose(){
             Current=null;
+            DropThumbnail();
+            foreach(var mask in masks)if(mask!=null)mask.Dispose();
             if(visible&&target!=IntPtr.Zero){setRoot(target,IntPtr.Zero);commit(comp);}
             foreach(Tile t in Stars)t.Dispose();
             if(starParent!=null)starParent.Dispose();

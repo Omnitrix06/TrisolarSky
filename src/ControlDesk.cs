@@ -214,7 +214,8 @@ namespace Trisolar
                     });
                     b.Font=caption;b.TextAlign=ContentAlignment.BottomCenter;
                     b.Padding=new Padding(0,0,0,S(2));
-                    if(n!=5){
+                    if(n!=5)b.VisibleChanged+=delegate{
+                        if(!b.Visible||b.Image!=null)return;
                         var thumb=new Bitmap(S(121),S(51));images.Add(thumb);
                         using(Graphics g=Graphics.FromImage(thumb)){
                             g.Clear(Color.Black);
@@ -230,7 +231,7 @@ namespace Trisolar
                             }
                         }
                         b.Image=thumb;b.ImageAlign=ContentAlignment.TopCenter;
-                    }else{b.Text=opt.English?"+\nYour photo":"＋\n本地图片";b.TextAlign=ContentAlignment.MiddleCenter;b.Font=body;}
+                    };else{b.Text=opt.English?"+\nYour photo":"＋\n本地图片";b.TextAlign=ContentAlignment.MiddleCenter;b.Font=body;}
                     updates.Add(()=>AccentButton(b,opt.Background==n));
                 }
                 Btn(p,"选择图片…",0,182,129,35,ChooseFile);

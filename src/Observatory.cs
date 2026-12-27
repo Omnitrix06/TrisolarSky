@@ -16,6 +16,7 @@ namespace Trisolar
         readonly Func<bool> paused;
         readonly Action<int,bool> play;
         readonly Timer timer=new Timer();
+        internal void RefreshLive(bool on){timer.Enabled=on;}
         readonly Button[] samples=new Button[ExampleOrbit.All.Length];
         readonly Button pause,tour,live;
         readonly Font buttonFont;

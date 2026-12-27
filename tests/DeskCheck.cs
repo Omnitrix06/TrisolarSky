@@ -209,7 +209,7 @@ namespace Trisolar
             Tick(null,EventArgs.Empty);
             Verify(!reset&&sim.Time>t&&timer.Interval==52,"hidden with live orbit");
             t=sim.Time;hidden=true;last=watch.Elapsed.TotalSeconds-.06;Tick(null,EventArgs.Empty);
-            Verify(sim.Time==t&&timer.Interval==340,"pause under a full window");
+            Verify(sim.Time==t&&surface.Sleeping&&!surface.HasGL&&surface.retained==null,"full window did not release graphics");
             o=Options.Load();
             o.Minimal=true;
             using(var real=new Surface(new Rectangle(0,0,1920,1080),o,false)){

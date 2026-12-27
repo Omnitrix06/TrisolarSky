@@ -21,6 +21,7 @@ namespace Trisolar
         [DllImport("user32.dll")]static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")]static extern int ReleaseDC(IntPtr h,IntPtr d);
         [DllImport("gdi32.dll")]static extern int ChoosePixelFormat(IntPtr h,ref Pfd p);
+        [DllImport("gdi32.dll")]static extern int GetPixelFormat(IntPtr h);
         [DllImport("gdi32.dll")]static extern bool SetPixelFormat(IntPtr h,int f,ref Pfd p);
         [DllImport("gdi32.dll")]static extern bool SwapBuffers(IntPtr h);
         [DllImport(Lib)]static extern IntPtr wglCreateContext(IntPtr dc);
@@ -60,8 +61,10 @@ namespace Trisolar
         {
             hwnd=w;dc=GetDC(w);
             Pfd p=new Pfd{size=(ushort)Marshal.SizeOf(typeof(Pfd)),ver=1,flags=4|32|1,color=32,a=8};
-            int format=ChoosePixelFormat(dc,ref p);
-            if(format==0 || !SetPixelFormat(dc,format,ref p) || (rc=wglCreateContext(dc))==IntPtr.Zero || !wglMakeCurrent(dc,rc)){
+            // A window keeps its pixel format after a sleeping context is released.
+            int format=GetPixelFormat(dc);
+            if((format==0 && !SetPixelFormat(dc,ChoosePixelFormat(dc,ref p),ref p)) ||
+               (rc=wglCreateContext(dc))==IntPtr.Zero || !wglMakeCurrent(dc,rc)){
                 Dispose(); throw new Exception("无法创建 OpenGL 绘图环境，请检查显示驱动。");
             }
             Renderer=Marshal.PtrToStringAnsi(glGetString(0x1F01));

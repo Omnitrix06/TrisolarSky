@@ -96,7 +96,7 @@ namespace Trisolar
                     else g=.90*Bell(u/.193)+.095*Bell(u/.42)+.035*Bell(u/.78);
                     if(kind==7)g*=Math.Sin((v+1)*Math.PI*.5);
                     if(kind==2)g*=Math.Min(1,Math.Max(0,(.68-r)*32));
-                    int val=C(255*g+.5);row[x]=rgb<0?Rgb(val,val,val):
+                    int val=C(255*g+.5);row[x]=rgb==-2?(val<<24)|0xffffff:rgb<0?Rgb(val,val,val):
                         ((val*(rgb>>16)+127)/255<<16)|((val*(rgb>>8&255)+127)/255<<8)|((val*(rgb&255)+127)/255);
                 }
             }

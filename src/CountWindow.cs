@@ -12,6 +12,7 @@ namespace Trisolar
         readonly Func<Scene> world;
         readonly Func<bool> paused;
         readonly Timer timer=new Timer{Interval=400};
+        internal void RefreshLive(bool on){timer.Enabled=on;Invalidate();}
         readonly float scale;
         readonly Font heading,caption;
         int S(int v){return (int)Math.Round(scale*v);}

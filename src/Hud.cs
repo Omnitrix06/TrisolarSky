@@ -11,6 +11,7 @@ namespace Trisolar
     sealed class Layer:IDisposable
     {
         Bitmap canvas;
+        internal Bitmap Canvas {get{return canvas;}}
         uint tex;
         int revision,uploaded;
         float scale;

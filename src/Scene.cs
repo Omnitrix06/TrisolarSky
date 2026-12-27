@@ -240,11 +240,17 @@ namespace Trisolar
             if(ObserveHud&&O.Suns&&O.Marker)for(int i=0;i<3;i++)clearance=Math.Min(clearance,(tag-star[i]).Length/scale);
             hud.Draw(U,O,now,(float)star[3].X,(float)star[3].Y,fade,(float)Math.Min(1,Math.Max(0,(clearance-49)/40))*(1-focus),preparing==null?Example:-1,focus>.2f,QuickPage,Suspended);
         }
-        public void Dispose(){
-            hud.Dispose();SkyLayer.Dispose();
+        internal void ReleaseGraphics(bool disposing=false){
+            hud.Dispose();SkyLayer.ReleaseGraphics();
             ReleaseField();
-            if(map!=null)map.Dispose();
+            if(map!=null){map.Dispose();map=null;}
             for(int i=0;i<tex.Length;i++)GL.Free(ref tex[i]);
+            if(disposing)return;
+            // Hud allocates its bitmaps lazily. Keep the simulation, camera and
+            // sample state intact even if an orbit is edited while sleeping.
+            hud=new Hud(w,h,scale);
+            for(int i=0;i<4;i++)applied[i]=-2;
         }
+        public void Dispose(){ReleaseGraphics(true);SkyLayer.Dispose();}
     }
 }

@@ -39,6 +39,7 @@ namespace Trisolar
         [DllImport("dwmapi.dll",EntryPoint="DwmGetWindowAttribute")]
         static extern int FrameBounds(IntPtr w,int key,out Rect value,int bytes);
         readonly List<Rectangle> visible=new List<Rectangle>(12);
+        internal readonly List<IntPtr> Covers=new List<IntPtr>();
         // Subtract solid windows from the work area. Two snapped apps can hide it jointly.
         internal static bool Subtract(List<Rectangle> regions,Rectangle cover){
             for(int i=regions.Count-1;i>=0;i--){
@@ -88,10 +89,14 @@ namespace Trisolar
                 }
                 r=frame;
             }
-            return Subtract(visible,Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom));
+            Rectangle box=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom);
+            if(!area.IntersectsWith(box))return false;
+            Covers.Add(w);
+            return Subtract(visible,box);
         }
         public bool Covered(Rectangle area)
         {
+            Covers.Clear();
             front=IntPtr.Zero;
             IntPtr fg=GetForegroundWindow();
             if(fg==IntPtr.Zero)return false;
@@ -149,10 +154,29 @@ namespace Trisolar
         internal bool AllowLayers;
         internal string LayerError;
         internal bool Composed;
-        bool TryCompose(DateTime now){
+        internal bool Sleeping {get;private set;}
+        internal void Sleep(){
+            if(Sleeping)return;
+            if(retained!=null){retained.Dispose();retained=null;}
+            if(gl!=null)gl.Begin(Width,Height);
+            World.ReleaseGraphics();
+            if(target!=null){target.Dispose();target=null;}
+            if(preview!=null){preview.Dispose();preview=null;}
+            if(gl!=null){gl.Dispose();gl=null;}
+            Sleeping=true;Composed=false;lastFrame=0;
+        }
+        void Wake(){
+            if(!Sleeping)return;
+            if(RenderSize!=new Size(Width,Height)){
+                Gl.Begin(Width,Height);
+                target=new GL.Target(RenderSize);
+            }
+            Sleeping=false;
+        }
+        bool TryCompose(DateTime now,bool previewing=false){
             try{
                 if(retained==null)retained=new Composition(Handle);
-                retained.Start(ForegroundCover());
+                retained.Start(previewing?Rectangle.Empty:ForegroundCover());
                 World.Draw(now);
                 retained.Finish();Composed=true;
                 return true;
@@ -162,7 +186,7 @@ namespace Trisolar
                 return false;
             }finally{Composition.Current=null;}
         }
-        public Surface(Rectangle area,Options o,bool desktop,Action<Scene> initialize=null)
+        public Surface(Rectangle area,Options o,bool desktop,Action<Scene> initialize=null,bool deferIfCovered=false)
         {
             Width=area.Width;Height=area.Height;
             origin=area.Location;
@@ -181,8 +205,10 @@ namespace Trisolar
             try {
                 RenderSize=area.Size;
                 Size desired=Options.RenderSize(area.Size,o.RenderEdge);
-                if(!desktop||desired!=area.Size)Gl.Begin(Width,Height);
-                if(desired!=area.Size){
+                Sleeping=desktop&&deferIfCovered&&o.PauseCovered&&Covered(Screen.PrimaryScreen.WorkingArea);
+                if(Sleeping)RenderSize=desired;
+                else if(!desktop||desired!=area.Size)Gl.Begin(Width,Height);
+                if(!Sleeping&&desired!=area.Size){
                     try{target=new GL.Target(desired);RenderSize=desired;}
                     catch(Exception ex){o.RenderEdge=0;ResolutionWarning=ex.Message;}
                 }
@@ -190,15 +216,16 @@ namespace Trisolar
                 AllowLayers=desktop;
                 if(initialize!=null)initialize(World);
                 if(desktop){
-                    Frame(DateTime.Now);
+                    if(!Sleeping)Frame(DateTime.Now);
                     IntPtr icons=FindWindowEx(Parent,IntPtr.Zero,"SHELLDLL_DefView",null);
                     if(!SetWindowPos(Handle,icons,loc.X,loc.Y,Width,Height,0x50))throw new Exception("桌面窗口未能显示。");
-                    Frame(DateTime.Now);
+                    if(!Sleeping)Frame(DateTime.Now);
                 }
             }catch{Dispose();throw;}
         }
         public void SetResolution(int edge)
         {
+            Wake();
             Size output=new Size(Width,Height),size=Options.RenderSize(output,edge);
             if(size!=RenderSize){
                 Gl.Begin(Width,Height);
@@ -224,8 +251,12 @@ namespace Trisolar
         public Bitmap PreviewFrame(DateTime t){var result=Render(t,false,true);CountFrame();return result;}
         Bitmap Render(DateTime t,bool capture,bool showPreview)
         {
+            Wake();
             bool layers=AllowLayers&&target==null&&World.CanCompose;
-            if(!capture&&!showPreview&&layers&&TryCompose(t))return null;
+            if(!capture&&layers&&TryCompose(t,showPreview)){
+                if(!showPreview)return null;
+                return retained.Thumbnail(World.O,Options.RenderSize(RenderSize,864));
+            }
             Gl.Begin(RenderSize.Width,RenderSize.Height);
             if(target!=null)target.Activate();
             Bitmap image=null;
@@ -246,7 +277,7 @@ namespace Trisolar
                 if(cpuPreview)image=GL.Grab(Width,Height);
             }
             // For snapshots only read the GL back buffer. Keep the visible tree attached.
-            if((capture||showPreview)&&layers&&TryCompose(t))return image;
+            if(capture&&layers&&AllowLayers&&TryCompose(t))return image;
             Gl.Present();
             if(retained!=null){
                 retained.Hide();
@@ -265,6 +296,9 @@ namespace Trisolar
                     case 3:m.Result=new IntPtr(lastFrame);break;
                     case 4:m.Result=new IntPtr(Composed?1:0);break;
                     case 5:m.Result=new IntPtr(LayerError==null?0:1);break;
+                    case 6:m.Result=new IntPtr(Sleeping?1:0);break;
+                    case 7:m.Result=new IntPtr(World==null?0:(long)(World.U.Time*1000000));break;
+                    case 8:m.Result=new IntPtr(HasGL?1:0);break;
                 }
                 return;
             }

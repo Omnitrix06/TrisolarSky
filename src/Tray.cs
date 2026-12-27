@@ -102,7 +102,7 @@ namespace Trisolar
                 surface.Dispose();surface=null;
             }
             bounds=Screen.PrimaryScreen.Bounds;
-            surface=new Surface(bounds,o,true,scene=>{if(reconnect!=null)scene.ContinueFrom(reconnect);});
+            surface=new Surface(bounds,o,true,scene=>{if(reconnect!=null)scene.ContinueFrom(reconnect);},true);
             reconnect=null;
             YieldToForeground();
             if(surface.ResolutionWarning!=null){
@@ -135,10 +135,10 @@ namespace Trisolar
         }
         void SessionChanged(object sender,SessionSwitchEventArgs e)
         {
-            if(e.Reason==SessionSwitchReason.SessionLock){FlushSettings();sessionLocked=true;}
-            if(e.Reason==SessionSwitchReason.SessionUnlock){sessionLocked=false;dirty=true;}
+            if(e.Reason==SessionSwitchReason.SessionLock){FlushSettings();sessionLocked=true;LivePanels(false);Recheck();}
+            if(e.Reason==SessionSwitchReason.SessionUnlock){sessionLocked=false;dirty=true;last=watch.Elapsed.TotalSeconds;LivePanels(!hidden);Recheck();}
         }
-        void PowerChanged(object sender,PowerModeChangedEventArgs e){if(e.Mode==PowerModes.Resume){reset=true;}}
+        void PowerChanged(object sender,PowerModeChangedEventArgs e){if(e.Mode==PowerModes.Resume){reset=true;Recheck();}}
         void Change(Action fn)
         {
             fn();dirty=true;check=nextPreview=0;
@@ -152,13 +152,17 @@ namespace Trisolar
             if(!form.Visible)form.Show();
             if(form.WindowState==FormWindowState.Minimized)form.WindowState=FormWindowState.Normal;
             Reveal(form.Handle);form.Activate();SetForegroundWindow(form.Handle);
+            if(hidden||sessionLocked)LivePanels(false);
             check=nextPreview=0;dirty=true;
         }
         void ShowDesk(int page)
         {
             if(desk==null||desk.IsDisposed){
                 desk=new ControlDesk(this);
-                desk.FormClosed+=delegate{desk=null;FlushSettings();};
+                desk.FormClosed+=delegate{
+                    desk=null;FlushSettings();
+                    if(surface!=null&&surface.retained!=null)surface.retained.DropThumbnail();
+                };
             }
             desk.Page(page);Present(desk);
         }
@@ -304,7 +308,7 @@ namespace Trisolar
             Add(items,"桌面被遮挡时暂停",()=>o.PauseCovered=!o.PauseCovered,()=>o.PauseCovered);
             Add(items,"开机自启动（登录后）",()=>AutoStart=!AutoStart,()=>AutoStart);
             items.Add(new ToolStripSeparator());
-            Add(items,"退出并恢复原壁纸").Click+=delegate{exiting=true;};
+            Add(items,"退出并恢复原壁纸").Click+=delegate{exiting=true;Recheck();};
             menu.Opening+=delegate{PrepareMenu();};
             menu.Opened+=delegate{Reveal(menu.Handle);};
             tray.ContextMenuStrip=menu;
@@ -395,6 +399,7 @@ namespace Trisolar
         }
         void Tick(object sender,EventArgs args)
         {
+            if(parked)Unpark();
             double now=watch.Elapsed.TotalSeconds;
             if(exiting||now>=pollCommands){
                 pollCommands=now+.10;
@@ -407,9 +412,9 @@ namespace Trisolar
                     menu.Show(Cursor.Position);SetForegroundWindow(menu.Handle);
                 }
             }
-            if(sessionLocked){timer.Interval=500;last=now;return;}
             if(save>0&&now>save)FlushSettings();
             try{
+                if(sessionLocked){Rest(now);return;}
                 if(now>=check||surface==null||reset){
                     // Explorer can broadcast a display-change notification when the background
                     // WorkerW is requested. Compare actual bounds to avoid rebuilding on that event.
@@ -426,13 +431,17 @@ namespace Trisolar
                     covered=surface.Covered(Screen.PrimaryScreen.WorkingArea);
                     hidden=o.PauseCovered&&covered;
                     if(prior&&!covered){dirty=true;due=now;alignClock=0;}
-                    if(hidden&&!was)FlushSettings();
-                    if(was&&!hidden){dirty=true;last=now;}
+                    if(was!=hidden)LivePanels(!hidden);
+                    if(hidden&&!was){
+                        FlushSettings();releaseAt=surface.Sleeping?now:now+3;
+                        down=manualDrag=leftPressed=false;
+                    }
+                    if(was&&!hidden){dirty=true;last=due=now;nextPreview=alignClock=0;}
                     check=now+(covered?.20:.4);
                 }
                 if(surface.World.QuickPage!=0&&(now>=quickUntil||covered||o.Clean&&surface.World.QuickPage==1))QuickPage(0);
                 surface.World.Suspended=paused;
-                if(hidden&&!dirty){timer.Interval=340;last=now;return;}
+                if(hidden){Rest(now);return;}
                 // Off-screen live mode keeps the integrator running, without submitting a
                 // full-screen draw to the desktop. A visible controls preview still refreshes.
                 bool thumbnail=desk!=null&&desk.Visible&&desk.WindowState!=FormWindowState.Minimized&&now>=nextPreview;
@@ -459,6 +468,8 @@ namespace Trisolar
                     desk.UpdatePicture(surface.PreviewFrame(DateTime.Now));
                     nextPreview=now+(covered?.8:.5);
                 }else surface.Frame(DateTime.Now);
+                // Exclude device creation from the next simulation step.
+                if(dt==0)last=watch.Elapsed.TotalSeconds;
                 dirty=false;failures=0;
             }catch(Exception ex){
                 reset=true;timer.Interval=1500;
@@ -469,7 +480,7 @@ namespace Trisolar
         }
         protected override void ExitThreadCore()
         {
-            CloseClock();timer.Stop();timer.Dispose();
+            Unpark();CloseClock();timer.Stop();timer.Dispose();
             if(desk!=null)desk.Close();
             if(editor!=null)editor.Close();
             if(observatory!=null)observatory.Close();
