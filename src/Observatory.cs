@@ -42,8 +42,13 @@ namespace Trisolar
                 var sc=world();
                 if(sc!=null&&sc.Tour)play(-1,false);else play(0,true);
             });
-            timer.Interval=180;
-            timer.Tick+=delegate{if(WindowState!=FormWindowState.Minimized)UpdatePanel();};timer.Start();
+            timer.Interval=40;
+            int cycle=0;
+            timer.Tick+=delegate{
+                if(!Visible||WindowState==FormWindowState.Minimized)return;
+                if(++cycle%4==0)UpdatePanel();
+                else if(!paused())Invalidate(new Rectangle(0,Scaled(286),ClientSize.Width,Scaled(100)));
+            };timer.Start();
             UpdatePanel();
         }
         int Scaled(int v){return (int)Math.Round(v*scale);}
@@ -116,6 +121,9 @@ namespace Trisolar
             Scene scene=world();
             if(scene==null){TextAt(g,"正在连接星系…",20,35,16,Muted);return;}
             Universe u=scene.U;
+            if(e.ClipRectangle.Top>=Scaled(284)&&e.ClipRectangle.Bottom<=Scaled(389)){
+                Readings(g,u);return;
+            }
             string mode=scene.Example<0?"实况":(scene.Tour?"轮播":"演示")+" · "+ExampleOrbit.All[scene.Example].Title;
             TextAt(g,mode,19,25,16,Cyan);TextAt(g,"种子 "+u.Seed+"    /    "+u.Elapsed,490,25,14,Muted,true);
             TextAt(g,u.Era+"   ·   "+(u.F.Cloud!=null?u.Status:u.HostText),19,56,21,Ink);
@@ -135,13 +143,7 @@ namespace Trisolar
                 TextAt(g,"潮汐比   "+u.Tide.ToString("0.000"),490,217,14,u.Tide>.2?Gold:Muted,true);
                 TextAt(g,u.Shattered?"右侧为地表观测结束时的读数":"圆心为天顶，空心点表示地平线以下",242,245,13,Muted);
                 g.DrawLine(line,20,281,490,281);
-                TextAt(g,"第 "+u.Civilization+" 号文明   ·   "+u.State,19,306,17,Ink);
-                TextAt(g,u.Dead?"毁于"+u.DeathCause:u.Level+"阶段    "+u.AgeText,490,306,15,u.Dead?Gold:Cyan,true);
-                string[] labels={"全球均温","站点温度","大气留存","含水量"};
-                string[] values={u.Temperature.ToString("0.0")+" °C",u.LocalTemperature.ToString("0.0")+" °C",u.Air.ToString("P0"),u.Water.ToString("P0")};
-                for(int i=0;i<4;i++){
-                    TextAt(g,labels[i],19+124*i,338,13,Muted);TextAt(g,u.Shattered?"—":values[i],19+124*i,365,17,Ink);
-                }
+                Readings(g,u);
                 g.DrawLine(line,20,391,490,391);
                 TextAt(g,"观测记录",19,413,15,Cyan);
                 var counts=u.Counts.Current;
@@ -152,6 +154,15 @@ namespace Trisolar
                 g.DrawLine(line,20,551,490,551);
                 TextAt(g,"天象演示",19,572,15,Cyan);
                 TextAt(g,scene.Tour?"连续轮播中，每段 14 秒":"单段 14 秒，结束后恢复原星系",490,572,13,Muted,true);
+            }
+        }
+        static readonly string[] labels={"全球均温","站点温度","大气留存","含水量"};
+        static void Readings(Graphics g,Universe u){
+            TextAt(g,"第 "+u.Civilization+" 号文明   ·   "+u.State,19,306,17,Ink);
+            TextAt(g,u.Dead?"毁于"+u.DeathCause:u.Level+"阶段    "+u.AgeText,490,306,15,u.Dead?Gold:Cyan,true);
+            string[] values={u.Temperature.ToString("0.0")+" °C",u.LocalTemperature.ToString("0.0")+" °C",u.Air.ToString("P0"),u.Water.ToString("P0")};
+            for(int i=0;i<4;i++){
+                TextAt(g,labels[i],19+124*i,338,13,Muted);TextAt(g,u.Shattered?"—":values[i],19+124*i,365,17,Ink);
             }
         }
         protected override void Dispose(bool disposing){

@@ -16,7 +16,11 @@ final class Orbit {
     final double[] p=f.P,v=f.V,m=f.M,dir=new double[9],
         grav=new double[9],g=new double[3],r=new double[3],alt=new double[3],
         omega=new double[3],bind=new double[3],slow=new double[3],span=new double[3];
-    final float[] history=new float[CAP*12],speedPlot=new float[CAP*3];
+    final float[] history=new float[CAP*12];
+    static final int PLOT=102;
+    final float[] speedPlot=new float[PLOT*3];
+    final double[] speedTime=new double[PLOT];
+    int plotHead,plotCount;
     final int mode,seed;
     int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
     double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
@@ -81,9 +85,31 @@ final class Orbit {
         advance(start);
     }
     static double norm(double[] a,int k){return sqrt(a[k]*a[k]+a[k+1]*a[k+1]+a[k+2]*a[k+2]);}
+    int speedLines(int star,float x,float y,float unit,double speed,float[] lines){
+        float lastX=x,lastY=y-9*(float)tanh(speed-.8)*unit;
+        int n=0;
+        for(int k=0;k<plotCount;k++){
+            int i=(plotHead+PLOT-1-k)%PLOT;
+            double age=(time-speedTime[i])/(SAMPLE*DT);
+            if(age<=0)continue;
+            float u=x-(float)age*1.88f*unit,v=y-9*speedPlot[i*3+star]*unit;
+            if(age>=99){
+                float edge=x-99*1.88f*unit;
+                if(lastX<=edge)break;
+                v=lastY+(v-lastY)*(lastX-edge)/(lastX-u);
+                u=edge;
+            }
+            lines[n++]=lastX;lines[n++]=lastY;lines[n++]=u;lines[n++]=v;
+            if(age>=99)break;
+            lastX=u;lastY=v;
+        }
+        return n;
+    }
     void sample(){
         for(int i=0;i<12;i++)history[head*12+i]=(float)p[i];
-        for(int i=0;i<3;i++)speedPlot[head*3+i]=(float)tanh((float)norm(v,i*3)-.8);
+        speedTime[plotHead]=time;
+        for(int i=0;i<3;i++)speedPlot[plotHead*3+i]=(float)tanh(norm(v,i*3)-.8);
+        plotHead=(plotHead+1)%PLOT;plotCount=min(PLOT,plotCount+1);
         head=(head+1)%CAP;count=min(CAP,count+1);
     }
     Chronicle book=new Chronicle();

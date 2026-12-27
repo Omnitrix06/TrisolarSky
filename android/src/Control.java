@@ -30,6 +30,7 @@ public final class Control extends Activity {
     boolean saving;
     final class Preview extends View {
         final Runnable tick=this::invalidate;
+        int shownDay=-1;
         Preview(){super(Control.this);}
         @Override protected void onDraw(Canvas c){
             if(world==null||art==null)return;
@@ -39,9 +40,11 @@ public final class Control extends Activity {
             last=t;
             if(editor!=null)editor.draw(c,t,getWidth(),getHeight());
             else art.draw(c,t,getWidth(),getHeight());
-            if(t>=update){
+            int day=(int)(world.now.time/Flight.DAY);
+            if(day!=shownDay||t>=update){
                 Orbit o=world.now;
-                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":Seeds.TITLE[world.demo])+"   ·   "+o.era()+"   ·   "+(int)(o.time/Flight.DAY)+" 日"+
+                shownDay=day;
+                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":Seeds.TITLE[world.demo])+"   ·   "+o.era()+"   ·   "+day+" 日"+
                     (page==4?"\nα "+(int)Math.toDegrees(o.alt[0])+"°     β "+(int)Math.toDegrees(o.alt[1])+"°     γ "+(int)Math.toDegrees(o.alt[2])+"°     大气 "+Math.round(o.air*100)+" %":""));
                 update=t+500;
             }
@@ -284,7 +287,7 @@ public final class Control extends Activity {
     }
     void motion(){
         boolean en=get("english",0)==1;
-        title(en?"Wallpaper · 2.9.1":"壁纸运行方式  ·  2.9.1");
+        title(en?"Wallpaper · 2.9.2":"壁纸运行方式  ·  2.9.2");
         choose(en?"When hidden":"桌面不可见时","covered",RunPolicy.LOW,en?
             new String[]{"Keep running","Pause · Fast","Pause · Low RAM"}:
             new String[]{"后台继续演算","暂停 · 快速恢复","暂停 · 省内存"});

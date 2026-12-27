@@ -72,10 +72,12 @@ namespace Trisolar
                 }
             }finally{canvas.UnlockBits(data);}
         }
-        public void At(float x,float y,float alpha=1,float zoom=1)
+        internal float Left(float x,float zoom){return (float)Math.Round(x-W*.5f*zoom);}
+        internal float Top(float y,float zoom){return (float)Math.Round(y-H*.5f*zoom);}
+        public void At(float x,float y,float alpha=1,float zoom=1,float shift=0)
         {
             if(canvas==null||alpha<=0)return;
-            x=(float)Math.Round(x-W*.5f*zoom);y=(float)Math.Round(y-H*.5f*zoom);
+            x=Left(x,zoom)+shift;y=Top(y,zoom);
             if(Composition.Current!=null){
                 Composition.Current.Image(this,revision,canvas,x,y,zoom,alpha,damage);return;
             }
@@ -92,15 +94,23 @@ namespace Trisolar
     {
         readonly int w,h;
         float scale;
-        Layer clock,summary,orbit,status,velocity,graph,marker,signal;
+        Layer clock,summary,orbit,status,velocity,graph,axis,marker,signal;
+        readonly Bitmap[] inks=new Bitmap[3];
+        bool layered;
+        double graphStamp=-1;
+        float graphShift;
         Layer[] names=new Layer[3];
-        string lastSummary,lastSignal,lastStatus,lastTemperature;
+        string lastSummary,lastSignal,lastStatus,lastEra,lastCause;
+        int lastSerial,lastHost;
+        long lastAge=-1;
+        int lastTemperature=int.MinValue;
+        readonly float[] spans=new float[3];
         bool velocityReady;
         readonly Dictionary<KeyValuePair<string,float>,Font> fonts=new Dictionary<KeyValuePair<string,float>,Font>();
         long lastMinute=-1;
         double last=-50,nextSignal;
-        // Coalesce slow, cosmetic changes into a single desktop invalidation.
-        internal static long DataTick(long ticks){return ticks/(TimeSpan.TicksPerMillisecond*400);}
+        // Only background decoration and occasional text share this slow clock.
+        internal static long DecorationTick(long ticks){return ticks/(TimeSpan.TicksPerMillisecond*400);}
         long dataTick=-1;
         static readonly Color Ice=Color.FromArgb(219,236,255), White=Color.FromArgb(244,247,255), Muted=Color.FromArgb(167,193,216);
         readonly Color[] Hues=new Color[3];
@@ -109,6 +119,8 @@ namespace Trisolar
             if(i==3){planetInk=o.LabelColor(i,Color.FromArgb(152,212,255));planetReady=false;}
             else{
                 Hues[i]=o.LabelColor(i,original[i]);velocityReady=false;
+                if(inks[i]!=null){inks[i].Dispose();inks[i]=null;}
+                graphStamp=-1;
                 if(names[i]!=null){names[i].Dispose();names[i]=null;}
                 last=-50;
             }
@@ -180,18 +192,24 @@ namespace Trisolar
         }
         void Summary(Universe u,Options o)
         {
-            string line=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
-            string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):(o.English?"Survived "+Math.Floor(u.Days)+" days":"已延续 "+(u.Days<365?Math.Floor(u.Days)+" 日":(u.Days/365.25).ToString("F2")+" 年"));
-            if(lastSummary==line+detail)return;
-            lastSummary=line+detail;
-            summary.Redraw(g=>{
+            double days=u.Days;
+            bool years=!o.English&&days>=365;
+            long age=u.Dead?-1:years?(long)Math.Round(days*1000/365.25):(long)days;
+            string cause=u.Dead?u.DeathCause:null;
+            bool sameLine=lastSummary!=null&&lastSerial==u.Civilization&&lastCause==cause;
+            if(sameLine&&lastAge==age)return;
+            if(!sameLine)lastSummary=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
+            lastSerial=u.Civilization;lastCause=cause;lastAge=age;
+            string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):(o.English?"Survived "+age+" days":"已延续 "+(years?(age*.001).ToString("F3")+" 年":age+" 日"));
+            bool lowerOnly=sameLine&&o.Place.Stacked;
+            summary.Paint(g=>{
                 if(!o.Place.Stacked){
                     Label(g,(o.English?"CIV ":"第 ")+u.Civilization.ToString("D2")+(o.English?"":" 号文明")+"     ·     "+detail,230,34,16,"Microsoft YaHei UI",Muted,188);
                     return;
                 }
-                Label(g,line,230,16,19,"Microsoft YaHei UI",Muted,155);
+                if(!lowerOnly)Label(g,lastSummary,230,16,19,"Microsoft YaHei UI",Muted,155);
                 Label(g,detail,230,48,18,"Microsoft YaHei UI",Muted,123);
-            });
+            },lowerOnly?new RectangleF(50,32,360,36):sameLine?new RectangleF(0,16,460,36):RectangleF.Empty);
         }
         void Signal(Universe u,int example,bool close,Options opt)
         {
@@ -235,49 +253,99 @@ namespace Trisolar
                 Label(g,detail,340,close?55:49,close?17:15,"Microsoft YaHei UI",Muted,close?224:192);
             });
         }
-        readonly PointF[] graphPoints=new PointF[187];
+        readonly PointF[] graphPoints=new PointF[VelocityTrace.Capacity+1];
         void Stats(Universe u,Options o)
         {
-            string temperature=!o.Weather?"":u.Shattered?"—":u.Temperature.ToString("0.0",CultureInfo.InvariantCulture)+" °C";
-            string key=(o.Stats?u.Era+"|"+u.HostText:"")+"|"+(o.People?u.State:"")+"|"+o.Weather+"|"+o.English;
-            if((o.Stats||o.People||o.Weather)&&lastStatus!=key){
-                lastStatus=key;lastTemperature=temperature;
-                Status(u,o,temperature);
-            }else if(o.Weather&&lastTemperature!=temperature){
-                lastTemperature=temperature;
-                float y=(o.Stats?72:30)+(o.People?36:0)-1;
-                status.Paint(g=>Label(g,temperature,145,y,19,"Segoe UI",Ice,216,StringAlignment.Near),
-                    new RectangleF(139,y-15,199,30));
+            if(o.Stats||o.People||o.Weather){
+                int tenth=u.Shattered?int.MinValue:(int)Math.Round(u.Temperature*10);
+                bool full=lastStatus==null||o.Stats&&(lastEra!=u.Era||lastHost!=u.Host)||o.People&&lastStatus!=u.State;
+                if(full||o.Weather&&lastTemperature!=tenth){
+                    string temperature=u.Shattered?"—":(tenth*.1).ToString("0.0",CultureInfo.InvariantCulture)+" °C";
+                    if(full)Status(u,o,temperature);
+                    else{
+                        float y=(o.Stats?72:30)+(o.People?36:0)-1;
+                        status.Paint(g=>Label(g,temperature,145,y,19,"Segoe UI",Ice,216,StringAlignment.Near),
+                            new RectangleF(139,y-15,140,30));
+                    }
+                    lastStatus=u.State;lastEra=u.Era;lastHost=u.Host;lastTemperature=tenth;
+                }
             }
-            if(o.SpeedBars)velocity.Paint(g=>{
+            if(o.SpeedBars)Bars(u);
+            if(!o.SpeedGraph)return;
+            // Slide the measured history between samples. Only the three short
+            // connections at the right edge depend on the current velocities.
+            double stamp=layered?u.Trace.Stamp:u.Time;
+            graphShift=VelocityTrace.Distance(u.Time-stamp);
+            if(graphStamp==stamp)return;
+            graphStamp=stamp;
+            if(axis==null){
+                axis=new Layer(388,70,scale);
+                axis.Redraw(g=>{
+                    using(Pen pen=new Pen(Color.FromArgb(88,Muted),1)){
+                        g.DrawLine(pen,8,35,380,35);g.DrawLine(pen,8,22,8,48);g.DrawLine(pen,380,22,380,48);
+                        for(int i=1;i<20;i++)g.DrawLine(pen,8+18.6f*i,33,8+18.6f*i,37);
+                    }
+                });
+            }
+            graph.Redraw(g=>{
+                using(Pen pen=new Pen(Muted,1)){
+                    for(int j=0;j<3;j++){
+                        float tip=layered?u.Trace.Tip(j):VelocityTrace.Y(u.Speed[j].Length);
+                        if(u.Trace.Path(j,stamp,tip,graphPoints)<2)continue;
+                        pen.Color=Color.FromArgb(117,Hues[j]);g.DrawLines(pen,graphPoints);
+                    }
+                }
+            });
+        }
+        void Bars(Universe u){
+            bool changed=!velocityReady;
+            float left=154,right=0;
+            for(int j=0;j<3;j++){
+                float length=154*(float)Math.Min(1,u.Speed[j].Length/2.45);
+                if(layered||!velocityReady||Math.Abs(length-spans[j])*scale>=.05f){
+                    left=Math.Min(left,Math.Min(length,spans[j]));
+                    right=Math.Max(right,Math.Max(length,spans[j]));
+                    changed=true;spans[j]=length;
+                }
+            }
+            if(!changed||layered&&velocityReady)return;
+            velocity.Paint(g=>{
                 for(int j=0;j<3;j++){
                     float y=29+39*j;
-                    float span=154*(float)Math.Min(1,u.Speed[j].Length/2.45);
                     using(Pen pen=new Pen(Color.FromArgb(60,Muted),1.2f)){
                         g.DrawLine(pen,31,y,185,y);
-                        pen.Color=Color.FromArgb(182,Hues[j]);pen.Width=3;g.DrawLine(pen,31,y,31+span,y);
+                        if(!layered){pen.Color=Color.FromArgb(182,Hues[j]);pen.Width=3;g.DrawLine(pen,31,y,31+spans[j],y);}
                     }
                     if(!velocityReady)Label(g,"αβγ"[j].ToString(),214,y-2,24,"Segoe UI",Hues[j],215);
                 }
                 velocityReady=true;
-            },velocityReady?new RectangleF(25,20,170,100):RectangleF.Empty);
-            if(o.SpeedGraph)graph.Redraw(g=>{
-                using(Pen pen=new Pen(Color.FromArgb(88,Muted),1)){
-                    g.DrawLine(pen,8,35,380,35);g.DrawLine(pen,8,22,8,48);g.DrawLine(pen,380,22,380,48);
-                    for(int i=1;i<20;i++)g.DrawLine(pen,8+18.6f*i,33,8+18.6f*i,37);
-                    PointF[] path=graphPoints;
-                    int recent=Math.Min(990,u.Count);
-                    for(int j=0;j<3;j++){
-                        for(int i=0;i<=186;i++){
-                            int a=(u.Head+Universe.Capacity-recent+(recent-1)*i/186)%Universe.Capacity;
-                            int b=(a+1)%Universe.Capacity; if(i==186){b=a;a=(a+Universe.Capacity-1)%Universe.Capacity;}
-                            double speed=recent<2?u.Speed[j].Length:(u.Track[j,b]-u.Track[j,a]).Length/(8*Universe.Dt);
-                            path[i]=new PointF(8+2*i,(float)(35-26*Math.Tanh((speed-.84)*1.38)));
-                        }
-                        pen.Color=Color.FromArgb(117,Hues[j]);g.DrawLines(pen,path);
-                    }
+            },velocityReady?new RectangleF(27+left,20,right-left+8,100):RectangleF.Empty);
+        }
+        Bitmap Ink(int j){
+            if(inks[j]==null){
+                inks[j]=new Bitmap(4,4,PixelFormat.Format32bppPArgb);
+                using(Graphics g=Graphics.FromImage(inks[j]))g.Clear(Hues[j]);
+            }
+            return inks[j];
+        }
+        void Speeds(Universe u,Options o,float alpha,float info){
+            if(o.SpeedBars){
+                float x=Px(o,5),y=Py(o,5),z=info*o.Magnify(5)*.01f,k=z*scale;
+                velocity.At(x,y,alpha,z);
+                if(layered)for(int j=0;j<3;j++)
+                    Composition.Current.Stroke(Ink(j),velocity.Left(x,z)+31*k,velocity.Top(y,z)+(29+39*j)*k,
+                        spans[j]*k,0,3*k,alpha*(182f/255));
+            }
+            if(o.SpeedGraph){
+                float x=Px(o,6),y=Py(o,6),z=info*o.Magnify(6)*.01f,k=z*scale;
+                axis.At(x,y,alpha,z);
+                graph.At(x,y,alpha,z,-graphShift*k);
+                if(layered)for(int j=0;j<3;j++){
+                    float tip=u.Trace.Tip(j);
+                    Composition.Current.Stroke(Ink(j),graph.Left(x,z)+(380-graphShift)*k,graph.Top(y,z)+tip*k,
+                        graphShift*k,(VelocityTrace.Y(u.Speed[j].Length)-tip)*k,k,alpha*(117f/255));
                 }
-            });
+            }
         }
         void Status(Universe u,Options o,string temperature){
             status.Redraw(g=>{
@@ -415,12 +483,12 @@ namespace Trisolar
             if(page==1||(page>1&&y<226*scale))return;
             float next=y+scale*z*(o.Clock?(o.Date?(o.Place.Stacked?148:104):60):o.Date?77:0);
             // Keep fast feedback in close-ups and for the preview/GL path.
-            long tick=Composition.Current!=null&&!demo?DataTick(now.Ticks):
+            long tick=Composition.Current!=null&&!demo?DecorationTick(now.Ticks):
                 now.Ticks/(TimeSpan.TicksPerMillisecond*220);
             bool update=tick!=dataTick||last<0||u.Time<last;
             dataTick=tick;
             if(o.Chronicle&&!(close&&o.SkyEvents)){
-                if(update||lastSummary==null)Summary(u,o);
+                if(last!=u.Time||lastSummary==null)Summary(u,o);
                 summary.At(demo?center:Px(o,2),demo?next+34*scale:Py(o,2),opacity,o.Magnify(2)*.01f);
             }
             if(o.Minimal&&(!demo||(u.F.Cloud!=null&&!close))){last=u.Time;return;}
@@ -431,7 +499,10 @@ namespace Trisolar
                 signal.At(demo?center:Px(o,3),demo?next+(close?27:o.Chronicle?100:35)*scale:Py(o,3),opacity,o.Magnify(3)*.01f);
             }
             if(o.Minimal&&close){last=u.Time;return;}
-            if(last<0||last>u.Time||(update&&last!=u.Time))
+            if(layered!=(Composition.Current!=null)){
+                layered=Composition.Current!=null;velocityReady=false;graphStamp=last=-1;
+            }
+            if(last!=u.Time||o.SpeedGraph&&axis==null)
             {
                 if(o.Bottom)Stats(u,o);
                 last=u.Time;
@@ -439,18 +510,19 @@ namespace Trisolar
             if(o.Bottom)
             {
                 if(o.Stats||o.People||o.Weather)status.At(Px(o,4),Py(o,4),opacity,info*o.Magnify(4)*.01f);
-                if(o.SpeedBars)velocity.At(Px(o,5),Py(o,5),opacity,info*o.Magnify(5)*.01f);
-                if(o.SpeedGraph)graph.At(Px(o,6),Py(o,6),opacity,info*o.Magnify(6)*.01f);
+                Speeds(u,o,opacity,info);
             }
             if(o.Planet&&o.Marker&&!u.Shattered&&clearance>0){if(!planetReady){Planet();planetReady=true;}marker.At(px,py,opacity*clearance);}
         }
-        public void NewOrbit(){quickStamp=null;last=-50;lastStatus=lastSummary=lastSignal=null;}
+        public void NewOrbit(){quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
         public void Invalidate(){NewOrbit();lastMinute=-1;}
         public void Dispose(){
             if(quick!=null)quick.Dispose();if(notice!=null)notice.Dispose();
             foreach(var f in fonts.Values)f.Dispose();
             fonts.Clear();
             foreach(var n in names)if(n!=null)n.Dispose();
+            foreach(var ink in inks)if(ink!=null)ink.Dispose();
+            if(axis!=null)axis.Dispose();
             foreach(Layer l in new Layer[]{clock,summary,orbit,status,velocity,graph,marker,signal})l.Dispose();
         }
     }

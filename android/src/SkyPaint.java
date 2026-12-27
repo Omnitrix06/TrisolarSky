@@ -50,6 +50,7 @@ final class SkyPaint {
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
+    int ageDays,ageSerial,temperatureTenth;
     String clock,date,weekday,age,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
@@ -119,7 +120,7 @@ final class SkyPaint {
             width[j]=world.get("width"+j,100);luma[j]=world.get("luma"+j,100);
             hue[j]=world.get("hue"+j,bodies[j]);fade[j]=world.get("fade"+j,100);
         }
-        labels=-1;binTime=Double.NaN;
+        labels=-1;age=temp=null;binTime=Double.NaN;
     }
     InputStream open(int i)throws IOException{
         if(i<2&&detail==0)return world.context.getAssets().open("dim"+i+".png");
@@ -353,16 +354,25 @@ final class SkyPaint {
             weekday=en?new java.text.SimpleDateFormat("EEEE",java.util.Locale.ENGLISH).format(d):
                 "星期"+"日一二三四五六".charAt(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)-1);
         }
-        if(labels!=ms/350){
-            labels=ms/350;
-            if(show(2)){
-                int days=(int)(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
+        // Live readings use the current simulation frame. Only reformat changed digits.
+        if(show(2)){
+            int days=(int)(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
+            if(age==null||ageSerial!=o.serial||ageDays!=days){
+                ageSerial=o.serial;ageDays=days;
                 age=en?"CIV "+o.serial+"   /   "+days+" d":"第 "+o.serial+" 号文明    ·    "+days+" 日";
             }
+        }
+        if(show(5)){
+            int tenth=o.broken?Integer.MIN_VALUE:(int)round(o.temp()*10);
+            if(temp==null||temperatureTenth!=tenth){
+                temperatureTenth=tenth;temp=o.broken?"—":tenth/10.+" °C";
+            }
+        }
+        if(labels!=ms/350){
+            labels=ms/350;
             if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?"Free":Orbit.HOST[o.host]):
                 o.era()+"    "+(o.host<0?"自由漂移":"环绕 "+Orbit.HOST[o.host]);
             if(show(3))stage=en?Terms.Text(Orbit.LIFE[o.life]):(o.life>=4?"毁于":"")+Orbit.LIFE[o.life];
-            if(show(5))temp=o.broken?"—":round(o.temp()*10)/10.+" °C";
             if(show(8)){
                 String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();
                 if(world.demo==7&&o.debris==null&&o.counts.Current[EventCounts.PASS]!=0)event=(o.f.LastFraction<.99?"部分剥离":"完整幸存")+"   "+round(o.f.LastFraction*100)+"%";
@@ -385,24 +395,17 @@ final class SkyPaint {
         if(show(3))text(c,stage,px[4]-59*s*size,py[4]+21*s*size,11*size,DIM,212);
         if(show(5))text(c,temp,px[4]+59*s*size,py[4]+21*s*size,11*size,DIM,212);
         if(show(6)||show(7)){
-            int count=min(100,o.count);
             for(int j=0;j<3;j++){
+                double speed=Orbit.norm(o.v,j*3);
                 tint(bodies[j],opacity*2);paint.setStrokeWidth(1.3f*s);
                 if(show(6)){
                     float k=s*scale[5]*.01f,x0=px[5]+((j-1)*67-23)*k;
-                    c.drawLine(x0,py[5],x0+(float)min(51,21*Orbit.norm(o.v,j*3))*k,py[5],paint);
+                    c.drawLine(x0,py[5],x0+(float)min(51,21*speed)*k,py[5],paint);
                 }
                 if(show(7)){
-                    float prev=0,unit=s*scale[6]*.01f;paint.setStrokeWidth(.78f*unit);
-                    for(int k=0;k<count;k++){
-                        float x0=px[6]+(50-k)*1.88f*unit;
-                        float z=py[6]-9*o.speedPlot[((o.head+Orbit.CAP-1-k)%Orbit.CAP)*3+j]*unit;
-                        if(k>0){
-                            int q=(k-1)*4;dots[q]=x0;dots[q+1]=z;dots[q+2]=x0+1.88f*unit;dots[q+3]=prev;
-                        }
-                        prev=z;
-                    }
-                    if(count>1)c.drawLines(dots,0,(count-1)*4,paint);
+                    float unit=s*scale[6]*.01f;paint.setStrokeWidth(.78f*unit);
+                    int n=o.speedLines(j,px[6]+94*unit,py[6],unit,speed,dots);
+                    if(n>0)c.drawLines(dots,0,n,paint);
                 }
             }
         }

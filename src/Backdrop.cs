@@ -219,8 +219,8 @@ namespace Trisolar
                 }
             }finally{image.UnlockBits(data);}
         }
-        // Keep the slow background changes on the same frames as the HUD. A
-        // fractional translation of the galaxy invalidates the entire desktop.
+        // Only the decoration uses the slow clock. A fractional translation
+        // of the galaxy invalidates the entire desktop.
         long lastSkyTick=-1;
         bool lastTwinkle;
         double shownPhase;
@@ -242,7 +242,7 @@ namespace Trisolar
                 // Bound decorative drift per axis, with a tighter threshold
                 // for faster movement. Physical objects update independently.
                 double limit=o.Drift*.00083*near.Extent>1.04?.25:.42;
-                long tick=Hud.DataTick(ticks);
+                long tick=Hud.DecorationTick(ticks);
                 if(!rebuild&&lastTwinkle==o.Twinkle&&lastDrift==o.Drift&&
                     (lastSkyTick==tick||!o.Twinkle)&&
                     Math.Abs(phase-shownPhase)*near.Extent<limit)return;

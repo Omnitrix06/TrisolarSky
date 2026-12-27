@@ -170,11 +170,34 @@ namespace Trisolar {
         internal void Image(object key,int version,Bitmap image,float x,float y,float zoom,float alpha,Rectangle damage){
             var t=Next();
             if(t.source!=key||t.version!=version){
+                // Keep the previous revision while covered. The first visible frame
+                // will upload all missed changes, even if the simulation is paused.
+                if(t.source==key&&cover.Width>0&&Inside(x,y,image.Width*zoom,image.Height*zoom)){
+                    t.Place(this,x,y,zoom,zoom,alpha);
+                    return;
+                }
                 // A different slot or missed revision must also upload unchanged pixels.
                 t.Load(this,image,false,t.source==key&&t.version+1==version?damage:Rectangle.Empty);
                 t.source=key;t.version=version;
             }
             t.Place(this,x,y,zoom,zoom,alpha);
+        }
+        // Reuse a solid swatch for a moving bar or the newest segment of a speed trace.
+        internal void Stroke(Bitmap ink,float x,float y,float dx,float dy,float thickness,float alpha){
+            var t=Next();
+            if(t.source!=ink){t.Load(this,ink);t.source=ink;}
+            float length=(float)Math.Sqrt(dx*dx+dy*dy);
+            if(length<.001f){t.SetAlpha(this,0);return;}
+            if(dy==0){
+                t.Place(this,x,y-thickness*.5f,dx/t.width,thickness/t.height,alpha);
+                return;
+            }
+            float nx=-dy*thickness/length,ny=dx*thickness/length;
+            var m=new Matrix{A=dx/t.width,B=dy/t.width,C=nx/t.height,D=ny/t.height,X=x-.5f*nx,Y=y-.5f*ny};
+            if(t.matrix.X!=m.X||t.matrix.Y!=m.Y||t.matrix.A!=m.A||t.matrix.B!=m.B||t.matrix.C!=m.C||t.matrix.D!=m.D){
+                t.matrix=m;Check(transform(t.visual,ref m));changed=true;
+            }
+            t.SetAlpha(this,alpha);
         }
         // Premultiplied source-over with zero alpha adds emitted light without dimming the sky.
         internal void Light(Tile tile,int id,float x,float y,float radius,float r,float g,float b,float strength){

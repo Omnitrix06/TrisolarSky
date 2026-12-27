@@ -28,6 +28,7 @@ namespace Trisolar
         public V[] P=new V[4], Speed=new V[4];
         public double[] Mass=new double[4];
         public readonly V[,] Track;
+        internal readonly VelocityTrace Trace=new VelocityTrace();
         public int Head, Count, Seed, Mode, Civilization;
         public double Time, Temperature;
         public bool Dead, Escape;
@@ -136,6 +137,7 @@ namespace Trisolar
         public double Energy(){return F.Energy();}
         void SampleHistory(){
             for(int i=0;i<4;i++)Track[i,Head]=P[i];
+            if(steps%VelocityTrace.Stride==0)Trace.Record(Time,Speed);
             Head=(Head+1)%Capacity;Count=Math.Min(Capacity,Count+1);
         }
         public void Advance(double dt){

@@ -37,6 +37,18 @@ class CoreCheck {
     public static void main(String[] args)throws Exception{
         file=args[0];
         power();
+        Orbit plot=make(0,1,0);
+        float[] lines=new float[Orbit.PLOT*4];
+        for(int step=0;step<5500;step++){
+            plot.advance(Orbit.DT);
+            for(int j=0;j<3;j++){
+                int n=plot.speedLines(j,100,20,1,Orbit.norm(plot.v,j*3),lines);
+                double x=100-1.88*Math.min(99,plot.time/(Orbit.DT*Orbit.SAMPLE));
+                verify(n>=4&&lines[0]==100&&Math.abs(lines[n-2]-x)<.001,"speed history jumped");
+                verify(Float.isFinite(lines[n-1]),"speed history invalid");
+            }
+        }
+        System.out.println("PASS smooth speed graph across samples and ring wrap");
         for(int n=0;n<10;n++){
             Orbit o=make(2,Seeds.ID[n],Seeds.START[n]);
             for(int step=0;step<18000&&!o.hit(n)&&!o.gone;step++){

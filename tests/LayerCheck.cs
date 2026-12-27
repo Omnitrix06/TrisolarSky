@@ -8,7 +8,7 @@ class LayerCheck {
         Surface.SetProcessDPIAware();
         var o=new Options{Minimal=false,Mode=2,Halos=true,StarNames=true};
         o.InitTails();o.SetAllLengths(0);
-        var now=DateTime.Now;
+        var now=new DateTime(2026,12,27,15,0,0);
         using(var s=new Surface(new Rectangle(0,0,960,540),o,false)){
             s.AllowLayers=true;
             var world=s.World;
@@ -38,12 +38,18 @@ class LayerCheck {
             Require(Layer.Damage(new RectangleF(5.5f,3.5f,30,20),1.25f,40,30)==Rectangle.FromLTRB(5,3,40,30),"fractional clip");
             Require(s.retained.PartialUploads>0,"partial HUD uploads missing");
             Console.WriteLine("Partial HUD uploads {0}",s.retained.PartialUploads);
-            o.Drift=100;start=world.SkyLayer.BackgroundUpdates;
+            // At 960x540 maximum drift advances about .047 px/frame. The
+            // .25 px threshold must fire within six frames, even without twinkle.
+            o.Drift=100;o.Twinkle=false;start=world.SkyLayer.BackgroundUpdates;
+            int lastDriftFrame=-1;
             for(int i=0;i<60;i++){
+                int before=world.SkyLayer.BackgroundUpdates;
                 world.Advance(1.0/60,false);
                 s.Frame(now.AddMilliseconds(3000+i*1000.0/60));
+                if(world.SkyLayer.BackgroundUpdates!=before)lastDriftFrame=i;
+                Require(lastDriftFrame>=0&&i-lastDriftFrame<6,"fast drift stalled");
             }
-            Require(world.SkyLayer.BackgroundUpdates-start>10,"fast drift not adapted");
+            Require(world.SkyLayer.BackgroundUpdates-start==10,"unexpected fast drift cadence");
             o.Drift=0;o.Twinkle=false;s.Frame(now.AddSeconds(4));
             start=world.SkyLayer.BackgroundUpdates;
             for(int i=0;i<60;i++){
@@ -112,6 +118,13 @@ class LayerCheck {
                 Require(comp.Submitted,"visible previous position left behind");
                 comp.Start();comp.Image(bitmap,5,bitmap,8,6,1,1,dirty);comp.Finish();
                 Require(!comp.Submitted,"duplicate commit");
+                long pixels=comp.UploadedPixels;
+                for(int v=6;v<=8;v++){
+                    comp.Start(cover);comp.Image(bitmap,v,bitmap,8,6,1,1,dirty);comp.Finish();
+                    Require(!comp.Submitted&&comp.UploadedPixels==pixels,"covered HUD transfer");
+                }
+                comp.Start();comp.Image(bitmap,8,bitmap,8,6,1,1,dirty);comp.Finish();
+                Require(comp.UploadedPixels==pixels+120*64,"uncover lost earlier HUD changes");
                 Console.WriteLine("Obscured, stationary and re-exposed transforms OK");
             }
             Console.WriteLine("Layered desktop, capture, preview, orbit preservation and fallback transitions OK");
