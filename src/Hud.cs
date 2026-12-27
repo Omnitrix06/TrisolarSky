@@ -76,8 +76,11 @@ namespace Trisolar
         internal float Top(float y,float zoom){return (float)Math.Round(y-H*.5f*zoom);}
         public void At(float x,float y,float alpha=1,float zoom=1,float shift=0)
         {
+            Place(Left(x,zoom)+shift,Top(y,zoom),alpha,zoom);
+        }
+        internal void Place(float x,float y,float alpha,float zoom)
+        {
             if(canvas==null||alpha<=0)return;
-            x=Left(x,zoom)+shift;y=Top(y,zoom);
             if(Composition.Current!=null){
                 Composition.Current.Image(this,revision,canvas,x,y,zoom,alpha,damage);return;
             }
@@ -150,7 +153,7 @@ namespace Trisolar
         {
             w=width;h=height;scale=s;
             clock=new Layer(460,176,s); summary=new Layer(460,68,s);
-            orbit=new Layer(760,760,s);status=new Layer(338,134,s);
+            status=new Layer(338,134,s);
             signal=new Layer(680,78,s);
             velocity=new Layer(240,134,s); graph=new Layer(388,70,s);marker=new Layer(246,110,s);
         }
@@ -174,8 +177,8 @@ namespace Trisolar
         }
         void Graticule(Graphics g)
         {
-            g.TranslateTransform(380,380);
-            using(Pen line=new Pen(Color.FromArgb(31,Muted),1)){
+            g.TranslateTransform(GridPivot,GridPivot);
+            using(Pen line=new Pen(Color.FromArgb(31,Muted),1/gridDensity)){
                 g.DrawArc(line,-354,-354,708,708,210,27);g.DrawArc(line,-354,-354,708,708,303,27);
                 g.DrawArc(line,-354,-354,708,708,-26,232);
                 line.Color=Color.FromArgb(45,Muted);
@@ -538,11 +541,26 @@ namespace Trisolar
                 flags[i].At(x,y,fade*o.InfoOpacity*.01f);
             }
         }
-        bool gridReady,planetReady;
+        bool planetReady;
+        const float GridPivot=380;
+        float gridDensity=1;
         public void Grid(float x,float y,float alpha,double pixelsPerUnit){
-            if(!gridReady){orbit.Redraw(Graticule);gridReady=true;}
-            // Constant 0.75 and 3.50 AU at the camera's reference plane.
-            orbit.At(x,y,alpha,(float)(3.5*pixelsPerUnit/(Flight.AU*354*scale)));
+            // The guide has radii 0.75 and 3.50 AU. Avoid undersampling thin lines
+            // during wide shots. Overlapping bands keep the same texture near a cutoff.
+            float size=(float)(3.5*pixelsPerUnit/(Flight.AU*354*scale));
+            float density=gridDensity;
+            while(size<.64f*density&&density>1f/32)density*=.5f;
+            while(size>1.50f*density&&density<1)density*=2;
+            if(orbit==null||gridDensity!=density){
+                if(orbit!=null)orbit.Dispose();
+                gridDensity=density;
+                orbit=new Layer(GridPivot*2,GridPivot*2,scale*density);
+                orbit.Redraw(Graticule);
+            }
+            // Only text is pixel-snapped. Anchor to the drawn centre, not the
+            // rounded texture bounds, so sub-pixel zoom never shifts the crosshair.
+            float zoom=size/density,pivot=GridPivot*scale*size;
+            orbit.Place(x-pivot,y-pivot,alpha*Math.Min(1,Math.Max(.55f,size)/zoom),zoom);
         }
         public void Draw(Universe u,Options o,DateTime now,float px,float py,float opacity,float clearance,int example,bool close,int page,bool paused)
         {
@@ -603,7 +621,8 @@ namespace Trisolar
             foreach(var flag in flags)if(flag!=null)flag.Dispose();
             foreach(var ink in inks)if(ink!=null)ink.Dispose();
             if(axis!=null)axis.Dispose();
-            foreach(Layer l in new Layer[]{clock,summary,orbit,status,velocity,graph,marker,signal})l.Dispose();
+            if(orbit!=null)orbit.Dispose();
+            foreach(Layer l in new Layer[]{clock,summary,status,velocity,graph,marker,signal})l.Dispose();
         }
     }
 }

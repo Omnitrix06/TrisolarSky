@@ -2,7 +2,31 @@
 using System.Drawing;
 using Trisolar;
 
+namespace Trisolar {
+    sealed partial class Composition {
+        internal Tile GuideTile {get{return stack[0];}}
+    }
+}
 class LayerCheck {
+    static void GuideZoom(Composition comp){
+        // Exercise non-integral texture sizes, zoom reversal and a fractional pivot.
+        foreach(float scale in new[]{1f,720/1080f,1440/1080f}){
+            using(var hud=new Hud(1920,1080,scale)){
+                long initial=comp.UploadedPixels;
+                for(int i=0;i<500;i++){
+                    float x=960.3f+(i<250?0:i*.051f),y=540.15f;
+                    double r=(.1+.96*Math.Abs(i-250)/250)*354*scale;
+                    comp.Start();hud.Grid(x,y,1,r*Flight.AU/3.5);comp.Finish();
+                    var tile=comp.GuideTile;var m=tile.matrix;
+                    double pivot=r*380/354;
+                    Require(Math.Abs(m.X+pivot-x)<.001&&Math.Abs(m.Y+pivot-y)<.001,"guide centre drift");
+                    Require(Math.Abs(m.A*tile.width/2-pivot)<.8,"reference scale lost");
+                }
+                Require(comp.UploadedPixels-initial<4*760*760*scale*scale,"excessive guide uploads");
+            }
+        }
+        Console.WriteLine("PASS guide pivot, radius and bounded uploads over 1500 frames");
+    }
     static void Require(bool ok,string why){if(!ok)throw new Exception(why);}
     [STAThread]static void Main(){
         Surface.SetProcessDPIAware();
@@ -126,6 +150,7 @@ class LayerCheck {
                 comp.Start();comp.Image(bitmap,8,bitmap,8,6,1,1,dirty);comp.Finish();
                 Require(comp.UploadedPixels==pixels+120*64,"uncover lost earlier HUD changes");
                 Console.WriteLine("Obscured, stationary and re-exposed transforms OK");
+                GuideZoom(comp);
             }
             Console.WriteLine("Layered desktop, capture, preview, orbit preservation and fallback transitions OK");
         }
