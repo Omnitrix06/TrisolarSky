@@ -184,6 +184,19 @@ namespace Trisolar
                 Verify(clone.Background==0&&clone.StarCount==196&&!clone.Twinkle&&clone.SkyLight==55&&clone.LayoutVersion==5&&!clone.Minimal,"persistence");
             }
             desk.Page(2);
+            ToolStripMenuItem coverMenu=null;
+            foreach(ToolStripItem item in menu.Items)if(item.Text=="桌面完全被遮挡时")coverMenu=(ToolStripMenuItem)item;
+            Verify(coverMenu!=null&&coverMenu.DropDownItems.Count==3,"cover menu missing");
+            foreach(int mode in new[]{1,2,0}){
+                Find<Button>(desk,CoverModes[mode]).PerformClick();
+                PrepareMenu();
+                Verify(o.CoverMode==mode&&((ToolStripMenuItem)coverMenu.DropDownItems[mode]).Checked,"cover menu sync");
+                using(var ms=new MemoryStream()){
+                    xml.Serialize(ms,o);ms.Position=0;
+                    Verify(((Options)xml.Deserialize(ms)).CoverMode==mode,"cover mode persistence");
+                }
+            }
+            Verify(new Options().CoverMode==2&&new Options{PauseCovered=false}.CoverMode==0,"legacy cover choices");
             var camera=Find<CheckBox>(desk,"自动终结特写");
             Verify(camera!=null&&!camera.Checked,"focus option");
             camera.Checked=true;Verify(o.EndFocus,"enable");
@@ -208,8 +221,15 @@ namespace Trisolar
             dirty=false;last=watch.Elapsed.TotalSeconds-.05;
             Tick(null,EventArgs.Empty);
             Verify(!reset&&sim.Time>t&&timer.Interval==52,"hidden with live orbit");
-            t=sim.Time;hidden=true;last=watch.Elapsed.TotalSeconds-.06;Tick(null,EventArgs.Empty);
+            t=sim.Time;hidden=true;SetCoverMode(1);check=double.MaxValue;
+            var context=surface.Gl;releaseAt=0;last=watch.Elapsed.TotalSeconds-60;
+            Tick(null,EventArgs.Empty);
+            Verify(sim.Time==t&&!surface.Sleeping&&surface.HasGL&&context==surface.Gl,"fast pause lost GL or advanced");
+            SetCoverMode(2);check=double.MaxValue;releaseAt=0;Tick(null,EventArgs.Empty);
             Verify(sim.Time==t&&surface.Sleeping&&!surface.HasGL&&surface.retained==null,"full window did not release graphics");
+            SetCoverMode(1);check=double.MaxValue;Tick(null,EventArgs.Empty);
+            Verify(sim.Time==t&&!surface.Sleeping&&surface.HasGL,"deep to fast failed to prepare frame");
+            surface.Sleep();
             o=Options.Load();
             o.Minimal=true;
             using(var real=new Surface(new Rectangle(0,0,1920,1080),o,false)){

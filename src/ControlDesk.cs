@@ -261,36 +261,41 @@ namespace Trisolar
                 AccentButton(endPreview,active);
             }
             void SystemPage(Panel p){
-                Txt(p,"轨道模式    切换模式会从第 1 号文明开始",0,0,404,27,Soft,caption);
-                ChoiceRow(p,30,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
-                var orbit=Txt(p,"",0,66,404,24,Accent,caption);
+                Txt(p,"轨道模式    切换模式会从第 1 号文明开始",0,0,404,21,Soft,caption);
+                ChoiceRow(p,22,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
+                var orbit=Txt(p,"",0,58,404,21,Accent,caption);
                 string[] descriptions={"两星互绕，蓝色行星环绕第三颗恒星，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，含红矮星近掠、恒星吞噬和白矮星潮汐解体。"};
                 updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes."}[opt.Mode]:descriptions[opt.Mode]);
-                Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,92,400,24,Soft,caption);
-                ChoiceRow(p,117,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
-                Txt(p,"观测视角",0,154,404,26,Soft,caption);
-                ChoiceRow(p,182,Views,()=>opt.View,app.SetView);
-                Txt(p,"帧率上限",0,230,404,26,Soft,caption);
-                ChoiceRow(p,258,Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,opt.Fps),i=>opt.Fps=FrameRates[i]);
+                Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,81,404,22,Soft,caption);
+                ChoiceRow(p,104,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
+                Txt(p,"观测视角",0,142,404,22,Soft,caption);
+                ChoiceRow(p,165,Views,()=>opt.View,app.SetView);
+                Txt(p,"帧率上限",0,203,404,22,Soft,caption);
+                ChoiceRow(p,226,Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,opt.Fps),i=>opt.Fps=FrameRates[i]);
                 Button resolution=null;
-                resolution=Btn(p,"",0,313,261,37,()=>{
+                resolution=Btn(p,"",0,269,261,35,()=>{
                     app.PrepareMenu();
                     foreach(ToolStripItem item in app.menu.Items)if(item.Text=="壁纸分辨率")
                         ((ToolStripMenuItem)item).DropDown.Show(resolution,new Point(0,0),ToolStripDropDownDirection.AboveRight);
                 });
                 updates.Add(()=>resolution.Text=(opt.English?"Resolution    ":"分辨率    ")+(opt.RenderEdge==0?(opt.English?"Auto":"跟随屏幕"):Pixels(Options.RenderSize(Screen.PrimaryScreen.Bounds.Size,opt.RenderEdge)))+"    ▾");
-                Btn(p,"自定义尺寸…",269,313,134,37,()=>{app.CustomResolution();Changed();});
-                Toggle(p,"遮挡时暂停",0,368,()=>opt.PauseCovered,v=>{opt.PauseCovered=v;app.check=0;});
-                Toggle(p,"登录时自启动",206,368,()=>app.AutoStart,v=>app.AutoStart=v);
-                Toggle(p,opt.English?"Auto close-up":"自动终结特写",0,410,()=>opt.EndFocus,app.SetAutoFocus);
-                endPreview=Btn(p,"预览终结特写",206,410,198,36,()=>{
+                Btn(p,"自定义尺寸…",269,269,134,35,()=>{app.CustomResolution();Changed();});
+                Txt(p,opt.English?"When the desktop is fully covered":"桌面完全被遮挡时",0,310,404,23,Soft,caption);
+                ChoiceRow(p,335,opt.English?new[]{"Keep running","Pause · Fast","Pause · Low RAM"}:CoverModes,()=>opt.CoverMode,app.SetCoverMode);
+                var hint=Txt(p,"",0,372,404,24,Accent,caption);
+                string[] hints=opt.English?new[]{"Time advances without desktop rendering.","Freeze time and keep the frame ready to resume.","Free graphics after 3 s. Resuming may take longer."}:
+                    new[]{"停止绘图，模拟时间继续走，文明和天象照常演变。","演算和绘图都暂停，保留画面，返回桌面更快。","暂停演算和绘图，3 秒后释放绘图资源，恢复时需重新加载。"};
+                updates.Add(()=>hint.Text=hints[opt.CoverMode]);
+                Toggle(p,"登录时自启动",206,403,()=>app.AutoStart,v=>app.AutoStart=v);
+                Toggle(p,opt.English?"Auto close-up":"自动终结特写",0,403,()=>opt.EndFocus,app.SetAutoFocus);
+                endPreview=Btn(p,"预览终结特写",137,448,130,37,()=>{
                     if(app.surface.World.Example>=0)app.SelectSample(-1,false);
                     else app.SelectSample(8,false,0,true);
                 });
                 updates.Add(UpdatePreviewAction);
-                var mass=Btn(p,"质量设置",0,454,198,34,app.ShowLab);
+                var mass=Btn(p,"质量设置",0,448,130,37,app.ShowLab);
                 updates.Add(()=>mass.Text=(opt.English?"Mass  ·  ":"质量  ·  ")+(opt.Custom?(opt.English?"Custom":"自定义"):opt.Mode==3?(opt.English?"Series":"纪元预设"):opt.Mode==1?(opt.English?"Equal":"八字等质量"):(opt.English?new[]{"Legacy","Novel","α Cen"}:new[]{"旧版","小说近似","南门二参考"})[opt.MassModel]));
-                Btn(p,opt.English?"Disruption":"预览潮汐解体",206,454,198,34,()=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
+                Btn(p,opt.English?"Disruption":"预览潮汐解体",274,448,130,37,()=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
             }
             protected override void Dispose(bool disposing){
                 if(disposing){

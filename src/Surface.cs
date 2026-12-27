@@ -205,7 +205,7 @@ namespace Trisolar
             try {
                 RenderSize=area.Size;
                 Size desired=Options.RenderSize(area.Size,o.RenderEdge);
-                Sleeping=desktop&&deferIfCovered&&o.PauseCovered&&Covered(Screen.PrimaryScreen.WorkingArea);
+                Sleeping=desktop&&deferIfCovered&&o.CoverMode==2&&Covered(Screen.PrimaryScreen.WorkingArea);
                 if(Sleeping)RenderSize=desired;
                 else if(!desktop||desired!=area.Size)Gl.Begin(Width,Height);
                 if(!Sleeping&&desired!=area.Size){

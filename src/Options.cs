@@ -28,6 +28,10 @@ namespace Trisolar
     public sealed partial class Options
     {
         public bool Clock=true, Stats=true, Chronicle=true, Guide=true, Marker=true, Clean, PauseCovered=true;
+        // Keep the old PauseCovered preference readable in both directions.
+        // In 2.9 a paused desktop always released the graphics device.
+        public bool ReleaseCovered=true;
+        internal int CoverMode {get{return !PauseCovered?0:ReleaseCovered?2:1;}}
         public bool SkyEvents=true, EndFocus, FullRedraw;
         public bool Date=true, Weather=true, People=true, SpeedBars=true, SpeedGraph=true, EventLines=true;
         public bool Halos=true, Suns=true, Planet=true, StarNames;

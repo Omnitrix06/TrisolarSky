@@ -239,6 +239,14 @@ namespace Trisolar
         }
         static readonly double[] Speeds={.002,.25,.5,1,2,4,8};
         static readonly int[] FrameRates={15,30,60};
+        static readonly string[] CoverModes={"后台继续演算","暂停 · 快速恢复","暂停 · 省内存"};
+        void SetCoverMode(int mode){
+            if(o.CoverMode==mode)return;
+            o.PauseCovered=mode!=0;
+            o.ReleaseCovered=mode==2;
+            releaseAt=watch.Elapsed.TotalSeconds+3;
+            Recheck();
+        }
         static readonly string[] Views={"固定视角","缓慢环绕","跟随鼠标"};
         void SetView(int index){if(surface!=null)surface.World.FreezeView();o.View=index;}
         void SetMode(int index){if(index!=o.Mode||o.Custom){o.Custom=false;o.Elements="";NewUniverse(index,index==3?Scene.NextEventSeed(0):1);}}
@@ -305,7 +313,7 @@ namespace Trisolar
             ResolutionMenu(items);
             Choices(items,"帧率上限",Array.ConvertAll(FrameRates,n=>n+" fps"),()=>Array.IndexOf(FrameRates,o.Fps),n=>o.Fps=FrameRates[n]);
             Add(items,"节能分层合成",()=>o.FullRedraw=!o.FullRedraw,()=>!o.FullRedraw);
-            Add(items,"桌面被遮挡时暂停",()=>o.PauseCovered=!o.PauseCovered,()=>o.PauseCovered);
+            Choices(items,"桌面完全被遮挡时",CoverModes,()=>o.CoverMode,SetCoverMode);
             Add(items,"开机自启动（登录后）",()=>AutoStart=!AutoStart,()=>AutoStart);
             items.Add(new ToolStripSeparator());
             Add(items,"退出并恢复原壁纸").Click+=delegate{exiting=true;Recheck();};
@@ -430,6 +438,9 @@ namespace Trisolar
                     bool was=hidden,prior=covered;
                     covered=surface.Covered(Screen.PrimaryScreen.WorkingArea);
                     hidden=o.PauseCovered&&covered;
+                    if(covered&&!hidden){
+                        if(!ListenForExposure())Unpark();
+                    }else if(hooks.Count>0)Unpark();
                     if(prior&&!covered){dirty=true;due=now;alignClock=0;}
                     if(was!=hidden)LivePanels(!hidden);
                     if(hidden&&!was){

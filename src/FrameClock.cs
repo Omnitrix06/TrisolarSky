@@ -59,6 +59,9 @@ sealed partial class Wallpaper {
             Tick(null,EventArgs.Empty);
             if(reset)return;
         }
+        // Fast pause can stop the timer inside this very Idle callback. Start
+        // waiting for commands now instead of waiting for another UI message.
+        if(parked)SleepIdle(sender,args);
     }
 }
 }
