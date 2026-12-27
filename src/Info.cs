@@ -2,5 +2,5 @@
 [assembly: AssemblyTitle("三体 · 星轨")]
 [assembly: AssemblyDescription("实时引力演算动态桌面")]
 [assembly: AssemblyProduct("三体星轨")]
-[assembly: AssemblyVersion("2.9.3.0")]
-[assembly: AssemblyFileVersion("2.9.3.0")]
+[assembly: AssemblyVersion("2.9.4.0")]
+[assembly: AssemblyFileVersion("2.9.4.0")]

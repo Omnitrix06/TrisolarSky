@@ -40,10 +40,12 @@ final class Orbit {
         return (float)(t*t*(3-2*t));
     }
     double temp(){return degree-273.15;}
-    // The sign distinguishes whole days from tenths of a year without allocating a label per frame.
-    static int durationKey(double days){return days<365?(int)days:-(int)round(days*10/365.25);}
+    // The sign distinguishes whole days from hundredths of a year without allocating a label per frame.
+    static int durationKey(double days){return days<365?(int)days:-(int)round(days*100/365.25);}
     static String durationText(int key,boolean en){
-        return key<0?(-key/10.)+(en?" yr":" 年"):key+(en?" d":" 日");
+        if(key>=0)return key+(en?" d":" 日");
+        int fraction=-key%100;
+        return (-key/100)+(fraction<10?".0":".")+fraction+(en?" yr":" 年");
     }
     long sampledAt=-1;
     int sampledSerial,sampledTemperature;

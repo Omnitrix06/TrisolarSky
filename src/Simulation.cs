@@ -124,9 +124,9 @@ namespace Trisolar
         public bool BioLost,Custom;
         public string Elapsed {get{return Years<1?(Time/Flight.DAY).ToString("F2")+" 日":YearText+" 年";}}
         public double Years { get{return Time*Flight.YEAR;} }
-        public string YearText {get{return Years.ToString("F1");}}
+        public string YearText {get{return Years.ToString("F2");}}
         public double Days { get{return ((Dead?died:Time)-born)/Flight.DAY;} }
-        public string AgeText {get{return Days<365?Days.ToString("F1")+" 日":(Days/365.25).ToString("F1")+" 年";}}
+        public string AgeText {get{return Days<365?Days.ToString("F1")+" 日":(Days/365.25).ToString("F2")+" 年";}}
         public string Status {get{return F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
         void Sync(){
             Time=F.Clock;

@@ -213,14 +213,14 @@ namespace Trisolar
         {
             double days=u.Days;
             bool years=days>=365;
-            long age=u.Dead?-1:years?(long)Math.Round(days*10/365.25,MidpointRounding.AwayFromZero):(long)days;
+            long age=u.Dead?-1:years?(long)Math.Round(days*100/365.25,MidpointRounding.AwayFromZero):(long)days;
             string cause=u.Dead?u.DeathCause:null;
             bool sameLine=lastSummary!=null&&lastSerial==u.Civilization&&lastCause==cause;
             if(sameLine&&lastAge==age&&lastYears==years)return;
             if(!sameLine)lastSummary=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
             lastSerial=u.Civilization;lastCause=cause;lastAge=age;lastYears=years;
             string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):
-                (o.English?"Survived ":"已延续 ")+(years?(age*.1).ToString("F1")+(o.English?" yr":" 年"):age+(o.English?" days":" 日"));
+                (o.English?"Survived ":"已延续 ")+(years?(age*.01).ToString("F2")+(o.English?" yr":" 年"):age+(o.English?" days":" 日"));
             bool lowerOnly=sameLine&&o.Place.Stacked;
             summary.Paint(g=>{
                 if(!o.Place.Stacked){

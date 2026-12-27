@@ -287,7 +287,7 @@ public final class Control extends Activity {
     }
     void motion(){
         boolean en=get("english",0)==1;
-        title(en?"Wallpaper · 2.9.3":"壁纸运行方式  ·  2.9.3");
+        title(en?"Wallpaper · 2.9.4":"壁纸运行方式  ·  2.9.4");
         choose(en?"When hidden":"桌面不可见时","covered",RunPolicy.LOW,en?
             new String[]{"Keep running","Pause · Fast","Pause · Low RAM"}:
             new String[]{"后台继续演算","暂停 · 快速恢复","暂停 · 省内存"});

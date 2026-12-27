@@ -38,9 +38,11 @@ class CoreCheck {
         file=args[0];
         power();
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
-        verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.0 年"),"first year");
-        verify(Orbit.durationText(Orbit.durationKey(365.25*1.23),false).equals("1.2 年"),"year precision");
-        verify(Orbit.durationText(Orbit.durationKey(365.25*1.26),true).equals("1.3 yr"),"year rounding");
+        verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.23),false).equals("1.23 年"),"year precision");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.256),true).equals("1.26 yr"),"year rounding");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.2),false).equals("1.20 年"),"trailing zero");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*1.03),false).equals("1.03 年"),"leading zero");
         Orbit reading=make(0,1,0);
         reading.degree=273.15+18.5;
         verify(reading.displayTemperature(0,false)==185,"initial");
