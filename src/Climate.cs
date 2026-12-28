@@ -5,6 +5,9 @@ namespace Trisolar
     sealed partial class Universe
     {
         public double LocalTemperature,Air=1,Water=1,Damage,Progress;
+        // Simulation time while fully awake, independent of technological progress.
+        internal double ActiveTime;
+        internal bool PartialActivity;
         public ClimateGrid Grid;
         public int Dehydrations,Rehydrations,Extinctions;
         // Presentation time only. It never enters the integrator.
@@ -64,7 +67,7 @@ namespace Trisolar
             if(Dead){
                 // Both timers overlap. Only the continuous warm spell resets on a bad day.
                 if(!BioLost&&Time-died>=.96&&safe>=.82){
-                    Dead=false;born=Time;Civilization++;Counts.Hit(EventCounts.REBIRTH);
+                    Dead=false;born=Time;ActiveTime=0;PartialActivity=false;Civilization++;Counts.Hit(EventCounts.REBIRTH);
                     Water=1;Damage=Progress=stress=0;relief=30*day;shelter=false;DeathCause="";
                     State="生存繁衍";Record("第 "+Civilization+" 号文明诞生 · 生态重建");
                 }
@@ -91,6 +94,8 @@ namespace Trisolar
             double coolest=Grid.Min-273.15;
             Damage=Clamp(Damage+dt/day*(Math.Max(0,coolest-200)/1000-(coolest<100?.05:0)),0,1);
             if(Damage>=1){Record("干仓焚毁");Destroy(EventCounts.HOT);return;}
+            // If soaking ends within this step, only its fully hydrated remainder counts.
+            if(!shelter&&Water>=1)ActiveTime+=Math.Max(0,dt-(1-old)*2*day);
             relief=!shelter&&Water>=1&&!BioLost&&warm?relief+dt:0;
             bool growing=relief>=30*day&&safe>=60*day;
             State=shelter?(Water>0?"正在脱水":"脱水休眠"):(Water<1?"浸泡复苏":growing?"生存繁衍":"维持生存");
@@ -105,7 +110,7 @@ namespace Trisolar
             Counts.Hit(EventCounts.DEATH);Counts.Hit(reason);
             string cause=reason==EventCounts.BURN?"恒星吞噬":reason==EventCounts.TORN?"潮汐撕裂":"干仓焚毁";
             Dead=true;died=Time;DeathCause=cause;Damage=1;Extinctions++;
-            Book.Finish(Civilization,Seed,Days,cause);State="文明毁灭";safe=relief=0;Water=0;
+            Book.Finish(Civilization,Seed,Days,cause,ActiveTime/Flight.DAY,PartialActivity);State="文明毁灭";safe=relief=0;Water=0;
             Record("第 "+Civilization+" 号文明毁于"+cause+"，延续 "+AgeText);
         }
     }

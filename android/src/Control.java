@@ -498,9 +498,9 @@ public final class Control extends Activity {
             }).show());
         if(World.waiting)button(row(panel),"继续到新星系",true,()->{SkyService.continueAfterEnd();refresh();select(5);});
         if(World.history!=null){
-            Chronicle b=World.history;boolean english=get("english",0)==1;title(english?"Civilizations · years survived":"文明排行 · 生存年数");
+            Chronicle b=World.history;boolean english=get("english",0)==1;title(english?"Ranking · Lifespan / Active":"文明排行 · 延续年数 / 发展年数");
             if(b.Used==0)hint("等待首个文明终结");
-            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+b.lifespan(j,english)+"      "+b.End[j]+"    /    "+b.Seed[j]);
+            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+b.durations(j,english)+"      "+b.End[j]+"    /    "+b.Seed[j]);
             title("文明日志 · 最近记录");
             for(String line:b.Notes)if(line!=null)hint(line);
         }

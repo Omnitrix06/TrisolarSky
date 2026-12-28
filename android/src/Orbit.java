@@ -24,7 +24,7 @@ final class Orbit {
     final int mode,seed;
     int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
     double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
-        air=1,water=1,stress,relief,damage,safe,born,died,progress,ending,angle;
+        air=1,water=1,stress,relief,damage,safe,born,died,progress,activeTime,ending,angle;
     boolean stable,aligned,triple,gone,broken,shelter;
     double closeSeconds=6;
     final double[] sunlight=new double[9];
@@ -193,7 +193,7 @@ final class Orbit {
         sample();
     }
     void recordDeath(){
-        book.Finish(serial,seed,(died-born)/Flight.DAY,LIFE[life]);
+        book.Finish(serial,seed,(died-born)/Flight.DAY,LIFE[life],activeTime/Flight.DAY);
         note("第 "+serial+" 号文明毁于"+LIFE[life]);
     }
     static boolean parse(String text,Flight f){
@@ -347,7 +347,7 @@ final class Orbit {
         if(life>=4){
             if(!eco&&time-died>=.96&&safe>=.82){
                 serial++;note("文明重生");counts.Hit(EventCounts.REBIRTH);
-                life=0;born=time;water=1;damage=progress=stress=0;relief=30*day;shelter=false;
+                life=0;born=time;activeTime=0;water=1;damage=progress=stress=0;relief=30*day;shelter=false;
             }
             return;
         }
@@ -368,6 +368,8 @@ final class Orbit {
             note("干仓焚毁");counts.Hit(EventCounts.DEATH);recordDeath();counts.Hit(EventCounts.HOT);return;
         }
         life=shelter?(water>0?1:2):(water<1?3:0);
+        // Include maintenance and growth, excluding any part of the step spent soaking.
+        if(life==0)activeTime+=max(0,dt-(1-old)*2*day);
         relief=life==0&&!eco&&warm?relief+dt:0;
         if(relief>=30*day&&safe>=60*day)progress+=dt*Flight.YEAR*grid.Habitable/125;
     }

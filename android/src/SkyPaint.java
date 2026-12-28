@@ -67,7 +67,7 @@ final class SkyPaint {
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
-    int ageKey,ageSerial,systemKey,systemNumber,temperatureTenth;
+    int ageKey,ageSerial,activeKey,systemKey,systemNumber,temperatureTenth;
     String clock,date,weekday,age,systemAge,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
@@ -561,9 +561,11 @@ final class SkyPaint {
                 systemAge=o.counts.systemLabel(en)+(en?"    ·    Age ":"    ·    已存在 ")+Orbit.durationText(elapsed,en);
             }
             int key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
-            if(age==null||ageSerial!=o.serial||ageKey!=key){
-                ageSerial=o.serial;ageKey=key;
-                age=(en?"CIV "+o.serial+"   /   ":"第 "+o.serial+" 号文明    ·    ")+Orbit.durationText(key,en);
+            int active=Orbit.durationKey(o.activeTime/Flight.DAY);
+            if(age==null||ageSerial!=o.serial||ageKey!=key||activeKey!=active){
+                ageSerial=o.serial;ageKey=key;activeKey=active;
+                age=(en?"CIV "+o.serial+"  /  Survived ":"第 "+o.serial+" 号文明  ·  已延续 ")+Orbit.durationText(key,en)
+                    +(en?"  /  Active ":"  ·  已发展 ")+Orbit.durationText(active,en);
             }
         }
         if(show(5)){

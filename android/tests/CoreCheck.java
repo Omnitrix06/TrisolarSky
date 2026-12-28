@@ -105,8 +105,8 @@ class CoreCheck {
     public static void main(String[] args)throws Exception{
         verify(Seeds.guide(0).contains("纪元变迁")&&Seeds.guide(1).contains("跟随触摸")&&Seeds.guide(2).contains("自然演化")&&Seeds.guide(5).contains("Natural"),"option guides");
         Chronicle ranking=new Chronicle();
-        ranking.Finish(1,1,365.25,"cold");ranking.Finish(2,2,182.625,"heat");
-        verify("1.00 年".equals(ranking.lifespan(0,false))&&"0.50 yr".equals(ranking.lifespan(1,true)),"ranking years");
+        ranking.Finish(2,2,182.625,"heat",36.525);ranking.Finish(1,1,365.25,"cold",91.3125);
+        verify("1.00 年 / 0.25 年".equals(ranking.durations(0,false))&&"0.50 yr / 0.10 yr".equals(ranking.durations(1,true)),"ranking years");
         file=args[0];
         Orbit winter=new Orbit(new FileInputStream(file),2,23,0,1,null,null,1);
         winter.f.Path.Configure(Evolution.Novel);
@@ -115,17 +115,21 @@ class CoreCheck {
         winter.advance(2/Flight.YEAR);
         verify(winter.serial==1&&winter.soaks>0&&winter.book.Used==0,"same civilization");
         Orbit store=make(2,1,0);store.stable=true;store.still=0;store.triple=false;
+        store.grid.Habitable=.8;store.degree=store.grid.Min=293.15;
+        for(int j=0;j<80;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
+        double awake=store.activeTime;
+        verify(awake>0&&Math.abs(awake-store.time)<1e-9&&store.progress==0,"awake during maintenance");
         store.grid.Habitable=0;store.degree=store.grid.Min=453.15;
         for(int j=0;j<40000;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
-        verify(store.life==2&&store.damage==0,"hot storage");
+        verify(store.life==2&&store.damage==0&&store.activeTime==awake,"hot storage excludes sleep");
         store.degree=store.grid.Min=573.15;
         for(int j=0;j<100;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
-        verify(store.life==5&&store.book.Used==1,"dry stores burned");
+        verify(store.life==5&&store.book.Used==1&&store.book.ActiveDays[0]==awake/Flight.DAY,"dry stores burned");
         store.degree=store.grid.Min=293.15;store.grid.Habitable=.8;
         for(int j=0;j<2999;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
         verify(store.life==5&&store.eco,"premature ecological recovery");
         for(int j=0;j<3;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
-        verify(store.life==0&&!store.eco&&store.serial==2,"ecological recovery");
+        verify(store.life==0&&!store.eco&&store.serial==2&&store.activeTime<3*Orbit.DT,"ecological recovery, fresh activity");
         Orbit intact=make(2,1,0);intact.stable=true;intact.still=0;intact.triple=false;
         intact.degree=intact.grid.Min=573.15;intact.grid.Habitable=0;
         for(int j=0;j<53;j++){intact.time+=Orbit.DT;intact.society(Orbit.DT);}

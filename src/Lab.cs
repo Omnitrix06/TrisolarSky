@@ -124,7 +124,7 @@ sealed partial class Wallpaper {
                     if(picker.ShowDialog(this)==DialogResult.OK){solid=picker.Color.ToArgb()&0xffffff;applyColor=true;}
             });
             Btn(L("恢复出厂设置","Factory reset"),778,320,178,app.ResetAll);
-            Txt(L("文明排行   /   生存年数","Completed civilizations"),592,370,370,28,true);
+            Txt(L("文明排行   /   延续年数   /   发展年数","Ranking   /   Lifespan   /   Active"),592,370,370,28,true);
             ranking=Txt("",592,404,369,141);
             Txt(L("在「演化」中开启退出续演，可保留排行。","Enable Resume on launch to keep the ranking."),592,548,370,37);
             Btn(L("返回实况","Return to live"),22,598,149,()=>app.SelectSample(-1,false));
@@ -145,7 +145,7 @@ sealed partial class Wallpaper {
               (opt.NoAudit?"":L("轨道相对能量偏差 ","Relative energy drift ")+f.Error.ToString("E2")+"   "+(u.Custom?"CUSTOM   ":"")+(f.Cage?"CAGE   ":"")+(f.Active?"N-BODY":""));
             var book=app.surface.World.Live.Book;
             string s=book.Used==0?L("等待首个文明终结","No completed civilization yet"):"";
-            for(int i=0;i<Math.Min(6,book.Used);i++)s+=(i+1)+"    #"+book.Number[i]+"     "+book.Lifespan(i,opt.English)+"     "+(opt.English?Terms.Text(book.End[i]):book.End[i])+"    /    "+book.Seed[i]+"\n";
+            for(int i=0;i<Math.Min(6,book.Used);i++)s+=(i+1)+"  #"+book.Number[i]+"   "+book.Lifespan(i,opt.English)+" / "+book.Development(i,opt.English)+"   "+(opt.English?Terms.Text(book.End[i]):book.End[i])+"  /  "+book.Seed[i]+"\n";
             ranking.Text=s;
         }
         void Apply(bool force){

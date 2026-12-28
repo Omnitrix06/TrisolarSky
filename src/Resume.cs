@@ -10,7 +10,8 @@ namespace Trisolar {
     // Only called on startup and shutdown. Fixed layout and fixed-size buffers.
     // Never construct types or allocate arrays based on names or shapes in the file.
     sealed class Checkpoint {
-        const int Version=3,Limit=524288;
+        const int Version=4,Limit=524288;
+        internal bool HasActivity {get;private set;}
         internal bool OldClimate {get;private set;}
         readonly BinaryWriter writer;
         readonly BinaryReader reader;
@@ -70,7 +71,7 @@ namespace Trisolar {
             double years=current.Years;
             Take(ref version);Take(ref years);Take(ref number);
             Require(version>=1&&version<=Version);
-            OldClimate=version<3;
+            OldClimate=version<3;HasActivity=version>=4;
             // 3.0.6 had no system counter. Seeds can repeat, so start at one for those saves.
             int system=Loading?1:current.Counts.SystemNumber;
             if(version>=2)Take(ref system);
@@ -199,6 +200,17 @@ namespace Trisolar {
                 for(int j=0;j<4;j++)s.Take(ref Track[j,(Head+Capacity-Count+i)%Capacity]);
             F.Transfer(s);Grid.Transfer(s);Trace.Transfer(s);Counts.Transfer(s);Book.Transfer(s);
             if(s.Loading)Sync();
+            if(s.HasActivity){
+                s.Take(ref ActiveTime);s.Take(ref PartialActivity);
+                s.Take(Book.ActiveDays);s.Take(Book.Partial);
+                Checkpoint.Require(ActiveTime>=0&&ActiveTime<=Math.Max(0,Days)*Flight.DAY+1e-6*Math.Max(1,Time));
+                for(int i=0;i<Book.Used;i++)
+                    Checkpoint.Require(Book.ActiveDays[i]==-1||(Book.ActiveDays[i]>=0&&Book.ActiveDays[i]<=Book.Days[i]+.001));
+            }else{
+                // Older versions counted survival and progress, but never tracked awake intervals.
+                PartialActivity=Days>0;
+                for(int i=0;i<Book.Used;i++)Book.ActiveDays[i]=-1;
+            }
         }
     }
     sealed partial class Flight {

@@ -110,7 +110,8 @@ class ResumeCheck {
                 Checkpoint.Save(a,path);Check(!File.Exists(path),"unwanted file");
             }
             var book=new Chronicle();
-            book.Finish(7,1,365.25,"cold");book.Finish(8,1,182.625,"hot");
+            book.Finish(8,1,182.625,"hot",20,true);book.Finish(7,1,365.25,"cold",91.3125);
+            Check(book.Development(0,false)==.25.ToString("F2")+" 年"&&book.Partial[1]&&book.ActiveDays[1]==20,"activity follows ranked civilization");
             Check(book.Lifespan(0,false)==1.0.ToString("F2")+" 年"&&book.Lifespan(1,true)==.5.ToString("F2")+" yr","year format");
             for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?627:1,path);
             Encounter(false,path);Encounter(true,path);
@@ -134,7 +135,10 @@ class ResumeCheck {
                     Check(Checkpoint.Load(b,path),"full ring load");Equal(a,b,path);
                     // The 3.0.6 header carried time and civilization but no system number.
                     byte[] current=File.ReadAllBytes(path);
-                    var legacy=current.Take(16).Concat(current.Skip(20)).ToArray();
+                    Check(b.U.ActiveTime>0&&a.U.ActiveTime==b.U.ActiveTime&&!b.U.PartialActivity,"full activity not restored");
+                    // v4 adds two current fields and eight pairs at the end of the payload.
+                    int extra=9*(1+a.U.Book.Days.Length);
+                    var legacy=current.Take(16).Concat(current.Skip(20).Take(current.Length-20-extra)).ToArray();
                     legacy[0]=1;
                     using(var sha=System.Security.Cryptography.SHA256.Create())
                         sha.ComputeHash(legacy,0,legacy.Length-32).CopyTo(legacy,legacy.Length-32);
@@ -142,9 +146,13 @@ class ResumeCheck {
                     Check(Checkpoint.Summary(path,false).Contains("星系 01")&&Checkpoint.Load(b,path)
                         &&b.U.Counts.SystemNumber==1&&b.U.Time==a.U.Time,"legacy progress");
                     Check(b.U.Progress==a.U.Progress&&b.U.Water==a.U.Water,"legacy civilization");
+                    Check(b.U.ActiveTime==0&&b.U.PartialActivity,"no invented activity for legacy save");
+                    b.U.Advance(.1);Checkpoint.Save(b,path);
+                    double active=b.U.ActiveTime;
+                    Check(Checkpoint.Load(b,path)&&b.U.PartialActivity&&b.U.ActiveTime==active,"keep partial activity across restarts");
                     a.U.Escape=true;a.RestartLive();Checkpoint.Save(a,path);
                     Check(Checkpoint.Summary(path,false).Contains("星系 02"),"slot system label");
-                    Check(Checkpoint.Load(b,path)&&b.U.Counts.SystemNumber==2&&b.U.Civilization==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
+                    Check(Checkpoint.Load(b,path)&&b.U.ActiveTime==0&&!b.U.PartialActivity&&b.U.Counts.SystemNumber==2&&b.U.Civilization==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
                     Equal(a,b,path);
                 }
                 using(var b=new Scene(800,450,Settings(1,1))){
