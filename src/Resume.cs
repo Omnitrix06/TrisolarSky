@@ -184,10 +184,11 @@ namespace Trisolar {
             s.Take(ref LocalTemperature); s.Take(ref Air); s.Take(ref Water); s.Take(ref Damage); s.Take(ref Progress);
             s.Take(ref Dehydrations); s.Take(ref Rehydrations); s.Take(ref Extinctions);
             s.Take(ref DeathCause); s.Take(ref State); s.Take(ref relief); s.Take(ref stress); s.Take(ref sterile);
-            s.Take(ref safe); s.Take(ref seasons); s.Take(ref ground); s.Take(ref bulk); s.Take(ref shelter); s.Take(ref thin);
+            double reserved=0; // Keep the retired 3.0.9 cumulative seasons slot for save compatibility.
+            s.Take(ref safe); s.Take(ref reserved); s.Take(ref ground); s.Take(ref bulk); s.Take(ref shelter); s.Take(ref thin);
             // Legacy exposure damage and timers had different meanings. Never revive a recorded death.
             if(s.OldClimate){
-                safe=relief=seasons=stress=sterile=0;
+                safe=relief=stress=sterile=0;
                 if(!Dead){Damage=0;if(!shelter&&Water>=1)State="维持生存";}
             }
             s.Take(Log);

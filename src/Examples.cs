@@ -41,7 +41,7 @@ namespace Trisolar
             new ExampleOrbit("大气流失",9005,.60,.7,u=>u.Air<.32),
             new ExampleOrbit("潮汐撕裂",9004,0,.5,u=>u.F.Dispersed),
             new ExampleOrbit("文明毁灭",627,6.65,.40,u=>u.Dead),
-            new ExampleOrbit("文明重生",RecoverySeed,158.40,.62,u=>u.Civilization>=2)
+            new ExampleOrbit("文明重生",RecoverySeed,2.76,.62,u=>u.Civilization>=2)
         };
     }
 
@@ -71,7 +71,7 @@ namespace Trisolar
             Tour=tour;Observed=false;Example=index;clipClock=hold=0;
             PreviewFocus=close||encounter>0;
             preparing=null;
-            // The recovery replay starts after about 190,000 orbital steps. Keep presenting while they warm up.
+            // Prepare later portions of each orbit without blocking the desktop.
             if(Interactive&&encounter==0&&shot.Start>0){
                 preparing=Task.Factory.StartNew(()=>shot.Create(index,0));
                 return;

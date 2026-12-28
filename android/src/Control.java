@@ -323,7 +323,7 @@ public final class Control extends Activity {
         hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
             new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
         toggle(en?"After loss: run on":"文明毁灭后继续演化","keepAfterDeath",1);
-        hint(en?"On allows rebuilding after at least 100 years. Off ends the system on extinction.":"脱水者可长期休眠。干仓焚毁后，开启此项可等待至少百年重建，关闭则结束本轮。");
+        hint(en?"On allows rebirth after about 0.60 years at the earliest. Off ends the system on extinction.":"脱水者可长期休眠。干仓焚毁后，开启此项且环境适宜时最快约 0.60 年重生，关闭则结束本轮。");
         if(world.view==AutoFrame.CenteredZoom)hint(en?"Centered zoom always fits all four bodies.":"居中缩放下始终开启四星自动入镜。");
         else{
             toggle(en?"Fit all four":"四星自动入镜","fitBodies",1);

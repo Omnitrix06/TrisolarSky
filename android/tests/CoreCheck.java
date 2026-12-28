@@ -121,6 +121,20 @@ class CoreCheck {
         store.degree=store.grid.Min=573.15;
         for(int j=0;j<100;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
         verify(store.life==5&&store.book.Used==1,"dry stores burned");
+        store.degree=store.grid.Min=293.15;store.grid.Habitable=.8;
+        for(int j=0;j<2999;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
+        verify(store.life==5&&store.eco,"premature ecological recovery");
+        for(int j=0;j<3;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
+        verify(store.life==0&&!store.eco&&store.serial==2,"ecological recovery");
+        Orbit intact=make(2,1,0);intact.stable=true;intact.still=0;intact.triple=false;
+        intact.degree=intact.grid.Min=573.15;intact.grid.Habitable=0;
+        for(int j=0;j<53;j++){intact.time+=Orbit.DT;intact.society(Orbit.DT);}
+        verify(intact.life==5&&!intact.eco,"destructive heat");
+        intact.degree=intact.grid.Min=293.15;intact.grid.Habitable=.8;
+        for(int j=0;j<1151;j++){intact.time+=Orbit.DT;intact.society(Orbit.DT);}
+        verify(intact.life==5,"too early");
+        for(int j=0;j<3;j++){intact.time+=Orbit.DT;intact.society(Orbit.DT);}
+        verify(intact.serial==2&&intact.life==0,"overlapping recovery timers");
         Orbit loss=make(2,627,0);
         loss.f.Path.Configure(Evolution.Natural);
         loss.advance(8/Flight.YEAR,false);
@@ -173,7 +187,7 @@ class CoreCheck {
             }
             System.out.printf("Demo %d hit %s time %.6f%n",n,o.hit(n),o.time);
             verify(o.hit(n),"event "+n);
-            if(n==9)verify(o.serial==2&&o.book.Used==1&&(o.time-o.died)*Flight.YEAR>=100&&o.counts.SystemNumber==1,"same system after reconstruction");
+            if(n==9)verify(o.serial==2&&o.book.Used==1&&o.time-o.died>=.96&&o.time*Flight.YEAR<3&&o.counts.SystemNumber==1,"same system after reconstruction");
         }
         Orbit novel=new Orbit(new FileInputStream(file),2,1,0,1,null,null,1);
         verify(novel.m[0]==1&&novel.m[1]==1&&novel.m[2]==1&&novel.m[3]==Flight.EARTH,"novel");

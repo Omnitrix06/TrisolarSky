@@ -42,17 +42,31 @@ class ClimateCheck {
         Check(!u.Dead&&u.Damage==0,"heat dissipated");
         Expose(u,11,300);
         Check(u.Dead&&u.BioLost&&u.Book.Used==1&&u.Counts.Current[EventCounts.HOT]==1,"burned stores");
-        Expose(u,999*365.25,20);
+        Expose(u,573,20);
         Check(u.Dead&&u.BioLost,"no premature ecological recovery");
-        Expose(u,2*365.25,20);
-        Check(u.Dead&&!u.BioLost,"ecosystem precedes civilization");
-        Expose(u,5*365.25,20);
-        Check(!u.Dead&&u.Civilization==2&&u.Counts.Current[EventCounts.REBIRTH]==1,"reconstruction");
+        Expose(u,3,20);
+        Check(!u.Dead&&!u.BioLost&&u.Civilization==2&&u.Counts.Current[EventCounts.REBIRTH]==1,"ecosystem and civilization recover");
+
+        var intact=new Universe(2,1,0);
+        Expose(intact,36525,200);
+        Check(!intact.Dead&&intact.Damage==0&&intact.Water==0,"200 C storage");
+        Expose(intact,101,210);
+        Check(intact.Dead,"above 200 C eventually destroys storage");
+        var early=new Universe(2,1,0);
+        Expose(early,10.2,300);Expose(early,219,20);
+        Check(early.Dead&&!early.BioLost,"minimum waiting time");
+        Expose(early,2,20);
+        Check(!early.Dead&&early.Civilization==2&&early.Book.Used==1,"overlapping timers");
+        var interrupted=new Universe(2,1,0);
+        Expose(interrupted,11,300);Expose(interrupted,180,20);Expose(interrupted,1,-80);
+        Expose(interrupted,187,20);Check(interrupted.Dead,"interrupted warm spell");
+        Expose(interrupted,2,20);Check(!interrupted.Dead,"warm spell restored");
+
         var run=ExampleOrbit.Recovery(0);
-        run.Advance(100/Flight.YEAR);
-        Check(run.Dead&&run.Book.Used==1&&!run.BioLost&&!run.Escape,"must wait a full century since death");
-        run.Advance(.1/Flight.YEAR);
+        run.Advance(2/Flight.YEAR);
+        Check(run.Dead&&run.Book.Used==1&&!run.BioLost&&!run.Escape,"unsuitable years do not force birth");
+        run.Advance(.2/Flight.YEAR);
         Check(!run.Dead&&run.Civilization==2&&run.Counts.SystemNumber==1&&run.Counts.Current[EventCounts.HOT]==1,"post-fire recovery on same planet");
-        Console.WriteLine("PASS cold, heat, storage, soaking, growth, loss, ecology, 100-year orbital replay");
+        Console.WriteLine("PASS cold, heat, storage, soaking, growth, loss, ecology, overlapping recovery timers and orbital replay");
     }
 }

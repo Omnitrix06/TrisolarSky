@@ -12,7 +12,7 @@ namespace Trisolar
         public string DeathCause="",State="维持生存";
         public string Level {get{return Progress<.8?"采集":Progress<2.2?"农耕":Progress<4.5?"工业":Progress<8?"信息":"星际";}}
         const double Blackbody=5.670374419e-8;
-        double relief,stress,sterile,safe,seasons,ground,bulk;
+        double relief,stress,sterile,safe,ground,bulk;
         bool shelter,thin;
         void InitClimate()
         {
@@ -57,15 +57,15 @@ namespace Trisolar
             // of atmosphere affects the ecosystem separately from the stored population.
             bool barren=Grid.Habitable<.001&&(Temperature>110||Air<.10);
             sterile=barren?sterile+dt:Math.Max(0,sterile-dt*.35);
-            if(!BioLost&&sterile*Flight.YEAR>=1){BioLost=true;seasons=0;Counts.Hit(EventCounts.ECO);Record("生态崩溃");}
-            if(BioLost&&safe>=180*day&&Grid.Habitable>.40&&(!Dead||(Time-died)*Flight.YEAR>=1000)){
+            if(!BioLost&&sterile*Flight.YEAR>=1){BioLost=true;Counts.Hit(EventCounts.ECO);Record("生态崩溃");}
+            if(BioLost&&safe>=(Dead?2.5:180*day)&&Grid.Habitable>.40){
                 BioLost=false;sterile=0;Counts.Hit(EventCounts.GREEN);Record("生态恢复");
             }
             if(Dead){
-                if(warm&&!BioLost)seasons+=dt;
-                if(!BioLost&&(Time-died)*Flight.YEAR>=100&&seasons*Flight.YEAR>=5&&safe>=90*day){
+                // Both timers overlap. Only the continuous warm spell resets on a bad day.
+                if(!BioLost&&Time-died>=.96&&safe>=.82){
                     Dead=false;born=Time;Civilization++;Counts.Hit(EventCounts.REBIRTH);
-                    Water=1;Damage=Progress=seasons=stress=0;relief=30*day;shelter=false;DeathCause="";
+                    Water=1;Damage=Progress=stress=0;relief=30*day;shelter=false;DeathCause="";
                     State="生存繁衍";Record("第 "+Civilization+" 号文明诞生 · 生态重建");
                 }
                 return;
@@ -105,7 +105,7 @@ namespace Trisolar
             Counts.Hit(EventCounts.DEATH);Counts.Hit(reason);
             string cause=reason==EventCounts.BURN?"恒星吞噬":reason==EventCounts.TORN?"潮汐撕裂":"干仓焚毁";
             Dead=true;died=Time;DeathCause=cause;Damage=1;Extinctions++;
-            Book.Finish(Civilization,Seed,Days,cause);State="文明毁灭";safe=seasons=relief=0;Water=0;
+            Book.Finish(Civilization,Seed,Days,cause);State="文明毁灭";safe=relief=0;Water=0;
             Record("第 "+Civilization+" 号文明毁于"+cause+"，延续 "+AgeText);
         }
     }

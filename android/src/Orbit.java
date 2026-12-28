@@ -24,7 +24,7 @@ final class Orbit {
     final int mode,seed;
     int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
     double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
-        air=1,water=1,stress,relief,damage,safe,seasons,born,died,progress,ending,angle;
+        air=1,water=1,stress,relief,damage,safe,born,died,progress,ending,angle;
     boolean stable,aligned,triple,gone,broken,shelter;
     double closeSeconds=6;
     final double[] sunlight=new double[9];
@@ -336,15 +336,14 @@ final class Orbit {
         safe=warm?safe+dt:0;
         boolean barren=grid.Habitable<.001&&(temp>110||air<.10);
         sterile=barren?sterile+dt:max(0,sterile-dt*.35);
-        if(!eco&&sterile*Flight.YEAR>=1){eco=true;seasons=0;counts.Hit(EventCounts.ECO);note("生态崩溃");}
-        if(eco&&safe>=180*day&&grid.Habitable>.40&&(life<4||(time-died)*Flight.YEAR>=1000)){
+        if(!eco&&sterile*Flight.YEAR>=1){eco=true;counts.Hit(EventCounts.ECO);note("生态崩溃");}
+        if(eco&&safe>=(life>=4?2.5:180*day)&&grid.Habitable>.40){
             eco=false;sterile=0;counts.Hit(EventCounts.GREEN);note("生态恢复");
         }
         if(life>=4){
-            if(warm&&!eco)seasons+=dt;
-            if(!eco&&(time-died)*Flight.YEAR>=100&&seasons*Flight.YEAR>=5&&safe>=90*day){
+            if(!eco&&time-died>=.96&&safe>=.82){
                 serial++;note("文明重生");counts.Hit(EventCounts.REBIRTH);
-                life=0;born=time;water=1;damage=progress=stress=seasons=0;relief=30*day;shelter=false;
+                life=0;born=time;water=1;damage=progress=stress=0;relief=30*day;shelter=false;
             }
             return;
         }
@@ -361,7 +360,7 @@ final class Orbit {
         double coolest=grid.Min-273.15;
         damage=clamp(damage+dt/day*(max(0,coolest-200)/1000-(coolest<100?.05:0)));
         if(damage>=1){
-            life=5;died=time;water=safe=seasons=0;closeSeconds=0;
+            life=5;died=time;water=safe=0;closeSeconds=0;
             note("干仓焚毁");counts.Hit(EventCounts.DEATH);recordDeath();counts.Hit(EventCounts.HOT);return;
         }
         life=shelter?(water>0?1:2):(water<1?3:0);

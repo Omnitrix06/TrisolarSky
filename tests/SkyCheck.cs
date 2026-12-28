@@ -24,7 +24,7 @@ class SkyCheck
         Check(v.Transfers>=1&&v.StableCount>=1,"capture and exchange");
         var q=new Universe(2,158,9.05);
         Check(q.Alignments>0&&q.Tide<.1&&!q.Shattered,"alignment alone should not destroy the planet");
-        var y=ExampleOrbit.Recovery(159.20);
+        var y=ExampleOrbit.Recovery(3.50);
         Check(y.Extinctions==1 && y.Civilization==2 && !y.Dead,"second civilization");
         var w=new Universe(2,740,5.425);
         Check(w.Dehydrations>0&&w.Rehydrations>0 && w.Civilization==1,"dehydration and soaking");

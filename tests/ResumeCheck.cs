@@ -103,6 +103,18 @@ class ResumeCheck {
             Check(book.Lifespan(0,false)==1.0.ToString("F2")+" 年"&&book.Lifespan(1,true)==.5.ToString("F2")+" yr","year format");
             for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?627:1,path);
             Encounter(false,path);Encounter(true,path);
+            var rebuild=new Options{ResumeEvolution=true,Mode=2,EvolutionMode=Evolution.Natural,Custom=true,
+                Elements=Elements.Format(ExampleOrbit.Recovery(0).F)};
+            using(var a=new Scene(800,450,rebuild))
+            using(var b=new Scene(800,450,new Options{Mode=2,EvolutionMode=Evolution.Natural,ResumeEvolution=true})){
+                a.U.Advance(2/Flight.YEAR);
+                Check(a.U.Dead&&a.U.Civilization==1,"start in warm spell before rebirth");
+                Checkpoint.Save(a,path);
+                Check(Checkpoint.Load(b,path),"reload warm spell");
+                a.U.Advance(.2/Flight.YEAR);b.U.Advance(.2/Flight.YEAR);
+                Check(!b.U.Dead&&b.U.Civilization==2,"reload reset recovery timers");
+                Equal(a,b,path);
+            }
             using(var a=new Scene(800,450,Settings(0,1))){
                 a.U.Advance(21);
                 Checkpoint.Save(a,path);
