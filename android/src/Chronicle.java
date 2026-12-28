@@ -4,8 +4,10 @@ final class Chronicle {
     public final int[] Number=new int[8],Seed=new int[8];
     public final String[] End=new String[8],Notes=new String[8];
     public int Used,Events;
-    static String years(double days,boolean en){return String.format(java.util.Locale.ROOT,"%.2f",days/365.25)+(en?" yr":" 年");}
-    String durations(int i,boolean en){return years(Days[i],en)+" / "+years(ActiveDays[i],en);}
+    String durations(int i,boolean en,boolean grouped){
+        return Orbit.yearText(Math.round(Days[i]*100/365.25),en,grouped)+" / "
+            +Orbit.yearText(Math.round(ActiveDays[i]*100/365.25),en,grouped);
+    }
     public void Finish(int id,int seed,double days,String cause,double activeDays){
         int i=0;
         while(i<Used&&Days[i]>=days)i++;

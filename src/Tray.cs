@@ -107,7 +107,7 @@ namespace Trisolar
             YieldToForeground();
             if(surface.ResolutionWarning!=null){
                 Warn("已切换为跟随屏幕",surface.ResolutionWarning);
-                o.Save();
+                SaveSettings();
             }
             reset=false;last=watch.Elapsed.TotalSeconds;dirty=true;
         }
@@ -146,9 +146,11 @@ namespace Trisolar
             fn();dirty=true;check=nextPreview=0;
             if(desk!=null)desk.Sync();
             if(surface!=null)surface.World.Refresh();
-            o.Save();
+            SaveSettings();
         }
-        void FlushSettings(){if(save>0){o.Save();save=0;}}
+        // Non-persistent previews and integration tests must never overwrite the live profile.
+        void SaveSettings(){if(progressFolder==Options.Folder)o.Save();}
+        void FlushSettings(){if(save>0){SaveSettings();save=0;}}
         void Present(Form form)
         {
             if(!form.Visible)form.Show();
@@ -299,10 +301,10 @@ namespace Trisolar
             var pause=Add(items,"暂停演算",TogglePause);
             updates.Add(()=>pause.Text=paused?"继续演算":"暂停演算");
             Add(items,"纯净模式",()=>o.Clean=!o.Clean,()=>o.Clean);
-            var generate=Add(items,"生成新星系",()=>{o.Custom=false;o.Elements="";NewUniverse(o.Mode,o.Mode==3?Scene.NextEventSeed(o.Seed):new Random().Next(2,9999999));});
+            var generate=Add(items,"生成新星系",()=>{o.Custom=false;o.Elements="";NewUniverse(o.Mode,o.Mode==4?Universe.NextExchange(o.Seed):o.Mode==3?Scene.NextEventSeed(o.Seed):new Random().Next(2,9999999));});
             updates.Add(()=>generate.ToolTipText=o.English?"Restarts this run and clears its ranking, logs and counts.":"从第 0 年重开，清空当前组合的排行、日志和统计。");
             items.Add(new ToolStripSeparator());
-            Choices(items,"轨道模式",new[]{"双星伴行","八字轨道","混沌三体","纪元变迁  ·  精选初值"},()=>o.Mode,SetMode);
+            Choices(items,"轨道模式",new[]{"双星伴行","八字轨道","混沌三体","纪元变迁  ·  精选初值","主星更替"},()=>o.Mode,SetMode);
             Choices(items,"时间流速",Array.ConvertAll(Speeds,n=>n<.01?"慢放  ·  0.002 ×":n+" ×"),()=>Array.IndexOf(Speeds,o.Speed),n=>o.Speed=Speeds[n]);
             var edit=Add(items,"星球尾迹设置…");
             edit.Click+=delegate{EditTrails();};
@@ -347,7 +349,7 @@ namespace Trisolar
             while(sub.Count>0){var old=sub[0];sub.RemoveAt(0);old.Dispose();}
             if(surface!=null){
                 Universe u=surface.World.U;
-                Add(sub,u.Counts.SystemLabel(false)+"   ·   种子  "+u.Seed+"      ·      "+u.Elapsed).ForeColor=Color.LightSkyBlue;
+                Add(sub,u.Counts.SystemLabel(false)+"   ·   种子  "+u.Seed+"      ·      "+u.DisplayTime(false,o.GroupYears)).ForeColor=Color.LightSkyBlue;
                 sub.Add(new ToolStripSeparator());
                 string[] records=u.Log.ToArray();
                 for(int i=records.Length-1;i>=Math.Max(records.Length-9,0);i--) Add(sub,records[i]);
@@ -524,7 +526,7 @@ namespace Trisolar
             if(observatory!=null)observatory.Close();
             if(countWindow!=null)countWindow.Close();
             if(lab!=null)lab.Close();
-            if(save>0)o.Save();
+            if(save>0)SaveSettings();
             SystemEvents.SessionSwitch-=SessionChanged;
             SystemEvents.PowerModeChanged-=PowerChanged;
             tray.Visible=false;tray.Dispose();menu.Dispose();menuFont.Dispose();

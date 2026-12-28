@@ -31,7 +31,7 @@ public final class Control extends Activity {
     boolean saving;
     final class Preview extends View {
         final Runnable tick=this::invalidate;
-        int shownTime=-1;
+        long shownTime=-1;
         Preview(){super(Control.this);}
         @Override protected void onDraw(Canvas c){
             if(world==null||art==null)return;
@@ -41,11 +41,11 @@ public final class Control extends Activity {
             last=t;
             if(editor!=null)editor.draw(c,t,getWidth(),getHeight());
             else art.draw(c,t,getWidth(),getHeight());
-            int timeKey=Orbit.durationKey(world.now.time/Flight.DAY);
+            long timeKey=Orbit.durationKey(world.now.time/Flight.DAY);
             if(timeKey!=shownTime||t>=update){
                 Orbit o=world.now;
                 shownTime=timeKey;
-                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":world.demo>=10&&world.preroll>0?"准备演化预览":world.title())+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en)+
+                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":world.demo>=10&&world.preroll>0?"准备演化预览":world.title())+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en,art.groupYears)+
                     (page==4?"\nα "+(int)Math.toDegrees(o.alt[0])+"°     β "+(int)Math.toDegrees(o.alt[1])+"°     γ "+(int)Math.toDegrees(o.alt[2])+"°     大气 "+Math.round(o.air*100)+" %":""));
                 update=t+500;
             }
@@ -214,6 +214,8 @@ public final class Control extends Activity {
         button(bar,"只留时钟",false,()->layout(0xe003));
         button(bar,get("clean",0)==0?"隐藏信息":"恢复信息",false,()->{put("clean",1-get("clean",0));select(0);});
         toggle("简约模式","minimal",1);
+        toggle(get("english",0)==1?"Group years":"年份分段显示","groupYears",1);
+        hint(get("english",0)==1?"12,500.65 yr  /  12500.65 yr":"开启显示 1万2千500.65 年，关闭显示 12500.65 年。");
         LinearLayout tools=row(panel);
         button(tools,get("english",0)==1?"Edit layout":"布局设置",true,()->{
             if(world.demo>=0)world.example(-1,false);
@@ -388,7 +390,7 @@ public final class Control extends Activity {
         });
         button(row(panel),get("custom",0)==0?"编辑文明种子":"自定义初值已开启 · 编辑或恢复",false,this::seedEditor);
         toggle(get("english",0)==1?"Manual restart":"终局后手动重启","manual",0);
-        if(get("evolution",get("cage",0)==1?2:0)==Evolution.Loop)toggle("引力牢笼 · 人为反射边界","cage",0);
+        if(get("evolution",get("cage",0)==1?2:0)==Evolution.Loop&&get("mode",0)!=4)toggle("引力牢笼 · 人为反射边界","cage",0);
         slider("边界 0.01 AU","range",1075,100,5000,"");
         for(int j=0;j<3;j++)slider("光度 × "+Orbit.HOST[j],"L"+j,100,0,500,"%");
         hint("位置以质心为原点。光度按各星本征值的百分比设置，调整后续算。");
@@ -508,7 +510,7 @@ public final class Control extends Activity {
         if(World.history!=null){
             Chronicle b=World.history;boolean english=get("english",0)==1;title(english?"Ranking · Lifespan / Active":"文明排行 · 延续年数 / 发展年数");
             if(b.Used==0)hint("等待首个文明终结");
-            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+b.durations(j,english)+"      "+b.End[j]+"    /    "+b.Seed[j]);
+            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+b.durations(j,english,get("groupYears",1)!=0)+"      "+b.End[j]+"    /    "+b.Seed[j]);
             title("文明日志 · 最近记录");
             for(String line:b.Notes)if(line!=null)hint(line);
         }

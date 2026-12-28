@@ -136,7 +136,7 @@ namespace Trisolar
                 Image old=picture.Image;picture.Image=frame;if(old!=null)old.Dispose();
                 var sc=app.surface.World;
                 string status=app.paused?"暂停":app.hidden?"遮挡暂停":sc.Example>=0?"天象演示":"实况";
-                state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.YearText+" yr":"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.Elapsed;
+                state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.DisplayTime(true,opt.GroupYears):"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.DisplayTime(false,opt.GroupYears);
                 details.Text=Local(Backdrop.Names[opt.Background])+"    /    "+Pixels(app.surface.RenderSize);
                 pause.Text=Local(app.paused?"继续演算":"暂停演算");
                 tour.Text=Local(sc.Example>=0?"回到实况":"轮播全部天象");
@@ -184,10 +184,14 @@ namespace Trisolar
                 Btn(p,"文明日志",308,351,96,34,()=>app.ShowRecords(3));
                 updates.Add(()=>{AccentButton(quiet,opt.Minimal&&!opt.Clean);AccentButton(detail,!opt.Minimal&&!opt.Clean);});
                 Toggle(p,"近星观测窗",0,387,()=>opt.PairInset&&opt.SpeedBars,v=>{opt.PairInset=v;if(v)opt.SpeedBars=true;},true);
-                Txt(p,opt.English?"Follows speed bars":"靠近时显示，跟随速度条",206,390,198,31,Soft,caption);
+                var years=Toggle(p,opt.English?"Group years":"年份分段显示",206,387,()=>opt.GroupYears,v=>opt.GroupYears=v);
                 Slider(p,"信息不透明度",424,10,100,()=>opt.InfoOpacity,v=>{opt.InfoOpacity=v;opt.Clean=false;});
                 var note=Txt(p,"",0,457,403,32,Soft,caption);
-                updates.Add(()=>note.Text=opt.English?"Observation restores your layer choices.":opt.Clean?"点「恢复信息」找回原来的组合。":"单击桌面时钟可展开快捷菜单，再次单击收起。");
+                bool showYears=false;
+                years.MouseEnter+=delegate{showYears=true;Sync();};
+                years.MouseLeave+=delegate{showYears=false;Sync();};
+                updates.Add(()=>note.Text=showYears?(opt.English?"Example    ":"示例    ")+YearFormat.Years(12500.65,opt.English,opt.GroupYears):
+                    opt.English?"Observation restores your layer choices.":opt.Clean?"点「恢复信息」找回原来的组合。":"单击桌面时钟可展开快捷菜单，再次单击收起。");
             }
             void SkyHint(){
                 string warning=app.surface==null?null:app.surface.World.SkyLayer.Warning;
@@ -317,10 +321,10 @@ namespace Trisolar
             void SystemPage(Panel p){
                 var orbitTitle=Txt(p,"",0,0,318,21,Soft,caption);Explain(p,0,0);
                 updates.Add(()=>orbitTitle.Text=opt.ResumeEvolution?(opt.English?"Orbit    /    Continue or start fresh":"轨道模式    切换时可读档或新开"):Local("轨道模式    切换模式会从第 1 号文明开始"));
-                ChoiceRow(p,22,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
+                ChoiceRow(p,22,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁","主星更替"},()=>opt.Mode,app.SetMode);
                 var orbit=Txt(p,"",0,58,404,21,Accent,caption);
-                string[] descriptions={"两星互绕，蓝色行星环绕第三颗恒星，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，含红矮星近掠、恒星吞噬和白矮星潮汐解体。"};
-                updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes."}[opt.Mode]:descriptions[opt.Mode]);
+                string[] descriptions={"两星互绕，蓝色行星环绕第三颗恒星，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，含红矮星近掠、恒星吞噬和白矮星潮汐解体。","8 组引力初值，三颗恒星先后捕获行星，允许短暂交接。"};
+                updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes.","Eight systems with short host handovers."}[opt.Mode]:descriptions[opt.Mode]);
                 Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,81,404,22,Soft,caption);
                 ChoiceRow(p,104,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
                 var camera=Txt(p,"观测视角",0,142,318,22,Soft,caption);Explain(p,142,1);
@@ -351,7 +355,7 @@ namespace Trisolar
                 });
                 updates.Add(UpdatePreviewAction);
                 var mass=Btn(p,"质量设置",0,448,130,37,app.ShowLab);
-                updates.Add(()=>mass.Text=(opt.English?"Mass  ·  ":"质量  ·  ")+(opt.Custom?(opt.English?"Custom":"自定义"):opt.Mode==3?(opt.English?"Series":"纪元预设"):opt.Mode==1?(opt.English?"Equal":"八字等质量"):(opt.English?new[]{"Legacy","Novel","α Cen"}:new[]{"旧版","小说近似","南门二参考"})[opt.MassModel]));
+                updates.Add(()=>mass.Text=(opt.English?"Mass  ·  ":"质量  ·  ")+(opt.Custom?(opt.English?"Custom":"自定义"):opt.Mode==4?(opt.English?"Equal":"更替等质量"):opt.Mode==3?(opt.English?"Series":"纪元预设"):opt.Mode==1?(opt.English?"Equal":"八字等质量"):(opt.English?new[]{"Legacy","Novel","α Cen"}:new[]{"旧版","小说近似","南门二参考"})[opt.MassModel]));
                 Btn(p,opt.English?"Disruption":"预览潮汐解体",274,448,130,37,()=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
             }
             protected override void Dispose(bool disposing){

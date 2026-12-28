@@ -12,7 +12,35 @@ class EvolutionCheck {
     static Universe Start(int id,int policy){
         return new Universe(2,id,0,1,Setup(id,policy));
     }
+    static void ExchangeCheck(){
+        var opt=Setup(1);opt.Mode=4;opt.MassModel=2;
+        using(var sc=new Scene(800,450,opt)){
+            for(int seed=1;seed<=Universe.ExchangeSteps.Length;seed++){
+                var u=sc.U;int mask=0,last=-1,n=0;
+                double maxGap=0,maxStay=0,maxRange=0,gap=0,change=0;
+                string route="";
+                while(!u.Ended(opt)&&!u.F.Active&&n<=Universe.ExchangeSteps[seed-1]){
+                    u.Advance(Universe.Dt);n++;
+                    double near=u.Range.Min()*Flight.AU;
+                    Check(.5*u.Speed[3].Sq<u.Range.Sum(r=>1/r)&&u.P[3].Sq<9&&near<3.4,"outside exchange bounds");
+                    maxRange=Math.Max(maxRange,near);
+                    maxStay=Math.Max(maxStay,u.Years-change);
+                    gap=u.Host<0?gap+Universe.Dt*Flight.YEAR:0;
+                    maxGap=Math.Max(maxGap,gap);
+                    if(u.Host>=0&&last!=u.Host){
+                        last=u.Host;mask|=1<<last;route+=Universe.Stars[last]+u.Years.ToString("F2")+" ";
+                        change=u.Years;
+                    }
+                }
+                Console.WriteLine("PASS group {0} steps {1} years {2:F3} changes {3} gap {4:F4} stay {5:F4} nearest {6:F4} AU {7}",seed,n,u.Years,u.Transfers,maxGap,maxStay,maxRange,route);
+                Check(u.ExchangeDone&&u.Seed==seed&&n==Universe.ExchangeSteps[seed-1]&&!u.Escape&&!u.F.Active&&mask==7&&u.Transfers>=3&&maxStay<2.1&&maxGap<.6,"exchange "+seed);
+                sc.RestartLive();
+                Check(sc.U.Counts.SystemNumber==seed+1&&sc.U.Seed==Universe.NextExchange(seed),"next exchange");
+            }
+        }
+    }
     [STAThread] static void Main(){
+        ExchangeCheck();
         Surface.SetProcessDPIAware();
         var policy=Setup(627,Evolution.Natural);policy.MassModel=0;
         Check(policy.ContinueAfterDeath,"default continues");

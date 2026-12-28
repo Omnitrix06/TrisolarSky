@@ -62,7 +62,7 @@ namespace Trisolar
             Mass[0]=1.12; Mass[1]=.84; Mass[2]=1.06; Mass[3]=Flight.EARTH;
             // Only ordinary live systems use the selected mass model. Demonstrations,
             // the equal-mass figure eight and the encounter series have fixed seeds.
-            if(settings!=null&&settings.Mode!=3&&mode!=1&&!(mode==2&&seed>=9001&&seed<=9005)){
+            if(settings!=null&&settings.Mode!=3&&mode!=4&&mode!=1&&!(mode==2&&seed>=9001&&seed<=9005)){
                 if(settings.MassModel==1)Mass[0]=Mass[1]=Mass[2]=1;
                 if(settings.MassModel==2){
                     Mass[0]=1.0788;Mass[1]=.9092;Mass[2]=.1221;Mass[3]=1.07*Flight.EARTH;
@@ -78,6 +78,7 @@ namespace Trisolar
                 SpawnPair(0,1,.608,1.6+r*2,.44,1.15,.14);
                 SpawnPair(2,3,.46,-.6-r*.7,Math.PI-.34,.8,.11);
             }
+            else if(mode==4)StartExchange();
             else if(mode==1)
             {
                 // Equal-mass figure eight. The faint fourth body starts in a wider orbit.
@@ -117,12 +118,12 @@ namespace Trisolar
             InitClimate();
             Record("第 "+Civilization+" 号文明诞生");
             SampleHistory();
-            Advance(preroll>=0?preroll:mode==2?1.8:mode==0?9.02:4.4);
+            Advance(preroll>=0?preroll:mode==4?0:mode==2?1.8:mode==0?9.02:4.4);
         }
         public readonly Flight F=new Flight();
         internal void ConfigureEvolution(Options o){
             F.Range=Clamp(o.EscapeAU,1,2000)/Flight.AU;
-            F.Cage=o.Cage&&o.EvolutionMode==Evolution.Loop;
+            F.Cage=Mode!=4&&o.Cage&&o.EvolutionMode==Evolution.Loop;
             F.Path.Configure(o.EvolutionMode);
             if(F.Escaped&&o.EvolutionMode!=Evolution.Loop)Escape=F.Escaped=false;
             if(F.Path.Ejected>=0&&!F.Collision&&!Shattered&&!F.Escaped)Escape=o.EvolutionMode==Evolution.Novel;
@@ -134,11 +135,15 @@ namespace Trisolar
         public Chronicle Book=new Chronicle();
         public bool BioLost,Custom;
         public string Elapsed {get{return Years<1?(Time/Flight.DAY).ToString("F2")+" 日":YearText+" 年";}}
+        internal string DisplayTime(bool en,bool grouped){
+            return !en&&Years<1?Elapsed:YearFormat.Years(Years,en,grouped);
+        }
+        internal string DisplayAge(bool grouped){return Days<365?AgeText:YearFormat.Years(Days/365.25,false,grouped);}
         public double Years { get{return Time*Flight.YEAR;} }
         public string YearText {get{return Years.ToString("F2");}}
         public double Days { get{return ((Dead?died:Time)-born)/Flight.DAY;} }
         public string AgeText {get{return Days<365?Days.ToString("F1")+" 日":(Days/365.25).ToString("F2")+" 年";}}
-        public string Status {get{return F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Path.Ejected>=0?"三星瓦解 · "+Stars[F.Path.Ejected]+" 逃逸":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
+        public string Status {get{return ExchangeDone?"本组结束":F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Path.Ejected>=0?"三星瓦解 · "+Stars[F.Path.Ejected]+" 逃逸":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
         void Sync(){
             Time=F.Clock;
             for(int i=0;i<4;i++){
@@ -152,11 +157,11 @@ namespace Trisolar
             if(steps%VelocityTrace.Stride==0)Trace.Record(Time,Speed);
             Head=(Head+1)%Capacity;Count=Math.Min(Capacity,Count+1);
         }
-        internal bool Ended(Options o){return Escape||Dead&&!o.ContinueAfterDeath;}
+        internal bool Ended(Options o){return ExchangeDone||Escape||Dead&&!o.ContinueAfterDeath;}
         public void Advance(double dt,bool stopAtDeath=false){
-            if(Escape||F.Active||stopAtDeath&&Dead)return;
+            if(ExchangeDone||Escape||F.Active||stopAtDeath&&Dead)return;
             left+=dt;
-            while(left+1e-14>=Dt&&!Escape&&!F.Active){
+            while(left+1e-14>=Dt&&!ExchangeDone&&!Escape&&!F.Active){
                 left-=Dt;
                 double h=F.Step();Sync();
                 if(h>0){Observe(h);Climate(h);}
@@ -171,6 +176,7 @@ namespace Trisolar
                     if(track.Reentries!=0)Crossing(track.Reentries,"返回观测范围");
                     if(track.NewlyEjected){Escape=track.Policy==Evolution.Novel;SkyEvent(Status);}
                 }
+                if(Exchange&&!Escape&&!F.Active)CheckExchange();
                 if(stopAtDeath&&Dead){left=0;break;}
             }
         }

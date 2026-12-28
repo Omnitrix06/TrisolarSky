@@ -19,7 +19,7 @@ namespace Trisolar
         int pending=-1,prevFly=-1;
         double lost,dwell,sweep,skyTime=-1,alignmentTime=-1,flyTime=-1;
         bool tidalWarning;
-        public string HostText {get{return Host<0?"自由漂移":Stars[Host]+(Stable?" 稳定环绕":" 暂时捕获");}}
+        public string HostText {get{return Host<0?(Exchange?"主星交接中":"自由漂移"):Stars[Host]+(Stable?" 稳定环绕":" 暂时捕获");}}
         public string SkyText {get{
             if(Shattered||F.Active||Escape)return Status;
             if(Aligned)return "三日连珠";
@@ -78,6 +78,7 @@ namespace Trisolar
                 Host=best;BoundTime=dwell;Travel=sweep;Captures++;Counts.Hit(EventCounts.CAPTURE);
                 if(LastHost>=0 && LastHost!=Host){Transfers++;Counts.Hit(EventCounts.TRANSFER);Record("主星更替  "+Stars[LastHost]+" → "+Stars[Host]+"，重新捕获");}
                 else Record(Stars[Host]+" 暂时捕获行星");
+                if(Exchange&&LastHost!=Host)lastChange=steps+1;
                 LastHost=Host;pending=-1;dwell=sweep=0;
             }
         }

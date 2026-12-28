@@ -42,11 +42,28 @@ final class Orbit {
     }
     double temp(){return degree-273.15;}
     // The sign distinguishes whole days from hundredths of a year without allocating a label per frame.
-    static int durationKey(double days){return days<365?(int)days:-(int)round(days*100/365.25);}
-    static String durationText(int key,boolean en){
-        if(key>=0)return key+(en?" d":" 日");
-        int fraction=-key%100;
-        return (-key/100)+(fraction<10?".0":".")+fraction+(en?" yr":" 年");
+    static long durationKey(double days){return days<365?(long)days:-round(days*100/365.25);}
+    static String durationText(long key,boolean en){return durationText(key,en,true);}
+    static String durationText(long key,boolean en,boolean grouped){
+        return key>=0?key+(en?" d":" 日"):yearText(-key,en,grouped);
+    }
+    static String yearText(long ticks,boolean en,boolean grouped){
+        long years=ticks/100;
+        int fraction=(int)(ticks%100);
+        String tail=(fraction<10?".0":".")+fraction+(en?" yr":" 年");
+        if(!grouped||years<1000)return years+tail;
+        if(en)return String.format(java.util.Locale.US,"%,d",years)+tail;
+        StringBuilder text=new StringBuilder();
+        String units=" 万亿兆京";
+        long divisor=10000000000000000L;
+        for(int i=units.length()-1;i>=0;i--,divisor/=10000){
+            int group=(int)(years/divisor%10000);
+            if(group==0&&i!=0)continue;
+            if(group>=1000)text.append(group/1000).append('千');
+            if(group%1000!=0||i==0)text.append(group%1000);
+            if(i!=0)text.append(units.charAt(i));
+        }
+        return text.append(tail).toString();
     }
     long sampledAt=-1;
     int sampledSerial,sampledTemperature;
@@ -71,7 +88,19 @@ final class Orbit {
         return fly==7?"三颗飞星":Integer.bitCount(fly)==2?"两颗飞星":visible==0?(local>0?"微光":"夜面"):visible==1?"单日当空":visible==2?"双日同天":"三日升落";
     }
     static int index(int[] a,int n){for(int i=0;i<a.length;i++)if(a[i]==n)return i;return -1;}
-    int next(){return mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
+    boolean exchange(){return mode==4&&!custom;}
+    boolean exchangeDone;
+    int lastChange,freeSteps;
+    void checkExchange(){
+        freeSteps=host<0?freeSteps+1:0;
+        double speed2=v[9]*v[9]+v[10]*v[10]+v[11]*v[11];
+        if(steps<Seeds.EXCHANGE[seed-1]&&(steps-lastChange)*DT*Flight.YEAR<2.1
+            &&freeSteps*DT*Flight.YEAR<.6&&p[9]*p[9]+p[10]*p[10]+p[11]*p[11]<9
+            &&min(r[0],min(r[1],r[2]))*Flight.AU<3.4&&.5*speed2<1/r[0]+1/r[1]+1/r[2])return;
+        exchangeDone=true;
+        note("主星更替 · 本组结束");
+    }
+    int next(){return mode==4?seed%Seeds.EXCHANGE.length+1:mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
     Orbit(InputStream input,int mode,int seed,double start) throws IOException {
         this(input,mode,seed,start,1);
     }
@@ -84,10 +113,10 @@ final class Orbit {
     Orbit(InputStream input,int mode,int seed,double start,int first,String initial,double[] light,int model) throws IOException {
         serial=first;
         this.mode=mode;this.seed=seed;
-        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>3)throw new IOException("seed");
+        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>4||mode==4&&seed>Seeds.EXCHANGE.length)throw new IOException("seed");
         byte[] row=new byte[224];
         try(DataInputStream in=new DataInputStream(input)){
-            int bank=model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
+            int bank=mode==4?7:model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
             int offset=(bank*Seeds.ALL.length+i)*row.length;
             while(offset>0){int skipped=in.skipBytes(offset);if(skipped<=0){in.readByte();skipped=1;}offset-=skipped;}
             in.readFully(row);
@@ -140,18 +169,18 @@ final class Orbit {
     boolean eco,custom;
     double sterile,passLeft;
     String state(){
-        return f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Path.Ejected>=0?"三星瓦解 · "+HOST[f.Path.Ejected]+" 逃逸":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
+        return exchangeDone?"本组结束":f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Path.Ejected>=0?"三星瓦解 · "+HOST[f.Path.Ejected]+" 逃逸":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
     }
     void crossing(int mask,String message){
         for(int i=0;i<4;i++)if((mask&(1<<i))!=0)note((i==3?"行星":HOST[i])+" · "+message);
     }
     void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
-    boolean ended(boolean keep){return gone||!keep&&life>=4;}
+    boolean ended(boolean keep){return exchangeDone||gone||!keep&&life>=4;}
     void advance(double dt){advance(dt,true);}
     void advance(double dt,boolean keep){
         if(ended(keep)||f.Active)return;
         left+=dt;
-        while(left+1e-14>=DT&&!gone&&!f.Active){
+        while(left+1e-14>=DT&&!exchangeDone&&!gone&&!f.Active){
             left-=DT;
             double h=f.Step();time=f.Clock;
             if(h>0){observe(h);climate(h);}
@@ -164,6 +193,7 @@ final class Orbit {
                 if(track.Reentries!=0)crossing(track.Reentries,"返回观测范围");
                 if(track.NewlyEjected){gone=track.Policy==Evolution.Novel;note(state());}
             }
+            if(exchange()&&!gone&&!f.Active)checkExchange();
             if(!keep&&life>=4){left=0;break;}
         }
     }
@@ -313,6 +343,7 @@ final class Orbit {
             host=best;bound=dwell;travel=sweep;
             counts.Hit(EventCounts.CAPTURE);
             if(last>=0&&last!=host){transfers++;counts.Hit(EventCounts.TRANSFER);note("主星更替");}
+            if(exchange()&&last!=host)lastChange=steps+1;
             last=host;pending=-1;dwell=sweep=0;
         }
     }

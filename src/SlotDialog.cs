@@ -61,15 +61,15 @@ namespace Trisolar {
             internal SlotDialog(Wallpaper app,int mode=-1,int policy=-1){
                 Mode=mode;Policy=policy;en=app.o.English;
                 bool grid=mode<0;
-                orbits=en?new[]{"Binary","Figure eight","Chaotic","Eras"}:new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"};
+                orbits=en?new[]{"Binary","Figure eight","Chaotic","Eras","Exchange"}:new[]{"双星伴行","八字轨道","混沌三体","纪元变迁","主星更替"};
                 policies=en?new[]{"Novel","Natural","Loop"}:EvolutionNames;
                 Text=L("三体星轨    ·    模式存档","Trisolar    ·    Mode saves");
                 FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=ShowInTaskbar=false;
                 StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(12,18,29);
                 AutoScaleMode=AutoScaleMode.None;
                 var area=Screen.PrimaryScreen.WorkingArea;
-                using(var g=CreateGraphics())scale=Math.Min(Math.Min((area.Height-60)/442f,(area.Width-32)/766f),Math.Max(1,g.DpiX/96));
-                ClientSize=new Size(S(grid?766:520),S(grid?442:230));
+                using(var g=CreateGraphics())scale=Math.Min(Math.Min((area.Height-60)/505f,(area.Width-32)/766f),Math.Max(1,g.DpiX/96));
+                ClientSize=new Size(S(grid?766:520),S(grid?505:230));
                 body=new Font("Microsoft YaHei UI",14*scale,GraphicsUnit.Pixel);
                 heading=new Font(body.FontFamily,20*scale,FontStyle.Bold,GraphicsUnit.Pixel);
                 if(grid)Grid(app);else Prompt(app);
@@ -78,7 +78,7 @@ namespace Trisolar {
                 TextLine(L("模式存档","Mode saves"),24,12,186,38,ink,true);
                 TextLine(L("每个组合保留一份实况。切换或退出时保存，下次启动自动继续。","One save per pair. Switching or quitting saves the live orbit. Launch resumes it."),24,50,720,26,muted);
                 for(int j=0;j<3;j++)TextLine(policies[j],129+206*j,84,198,29,accent,false,true);
-                for(int i=0;i<4;i++){
+                for(int i=0;i<orbits.Length;i++){
                     int y=120+63*i;
                     TextLine(orbits[i],24,y,104,55,ink);
                     for(int j=0;j<3;j++){
@@ -86,24 +86,24 @@ namespace Trisolar {
                         if(i==app.o.Mode&&j==app.o.EvolutionMode){
                             var live=app.surface.World.Live;
                             TextLine(Checkpoint.Identifiers(live.Counts.SystemNumber,live.Civilization,en)+"\n"+
-                                L("实况","Live")+"   ·   "+live.YearText+L(" 年"," yr"),x,y,198,55,accent,false,true);
+                                L("实况","Live")+"   ·   "+YearFormat.Years(live.Years,en,app.o.GroupYears),x,y,198,55,accent,false,true);
                             continue;
                         }
                         string path=Checkpoint.Slot(app.progressFolder,i,j);
                         bool exists=File.Exists(path);
-                        var b=ActionButton(exists?Checkpoint.Summary(path,en):L("＋  新开存档","+  New save"),x,y,198,55,DialogResult.OK);
+                        var b=ActionButton(exists?Checkpoint.Summary(path,en,false,app.o.GroupYears):L("＋  新开存档","+  New save"),x,y,198,55,DialogResult.OK);
                         if(!exists)b.ForeColor=muted;
                         b.AccessibleName=orbits[i]+" "+policies[j]+" "+b.Text;
                         b.Click+=delegate{Mode=m;Policy=p;};
                     }
                 }
-                TextLine(L("选择已有记录可继续或新开，其他组合不受影响。","Choose an existing save to continue or start over."),24,385,556,34,muted);
-                CancelButton=ActionButton(L("返回","Back"),602,384,138,36,DialogResult.Cancel);
+                TextLine(L("选择已有记录可继续或新开，其他组合不受影响。","Choose an existing save to continue or start over."),24,448,556,34,muted);
+                CancelButton=ActionButton(L("返回","Back"),602,447,138,36,DialogResult.Cancel);
             }
             void Prompt(Wallpaper app){
                 string path=Checkpoint.Slot(app.progressFolder,Mode,Policy);
                 TextLine(orbits[Mode]+"    /    "+policies[Policy],24,15,472,36,ink,true);
-                TextLine(Checkpoint.Summary(path,en,true)+"     ·     "+File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm"),24,59,472,32,accent);
+                TextLine(Checkpoint.Summary(path,en,true,app.o.GroupYears)+"     ·     "+File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm"),24,59,472,32,accent);
                 TextLine(L("继续演化会恢复这份星系和文明记录。\n新开存档会覆盖这一个组合的进度，从第 0 年开始。",
                     "Continue restores the orbit and civilization.\nNew save replaces only this combination, starting at year 0."),24,94,472,58,muted);
                 AcceptButton=ActionButton(L("继续演化","Continue"),24,169,154,39,DialogResult.Yes,true);

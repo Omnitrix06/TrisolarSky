@@ -10,13 +10,15 @@ namespace Trisolar {
                 "Binary|Two stars orbit each other. The planet starts around the third star, so you can watch long stretches with one host.",
                 "Figure eight|Three equal stars follow an approximate figure eight. The planet starts outside the pattern and can disturb it.",
                 "Chaotic|Three stars pull on one another. The planet can change hosts, drift away or be captured again.",
-                "Eras|Seven sets of starting conditions run in sequence, including close passes and tidal disruption. Each evolves live."
+                "Eras|Seven sets of starting conditions run in sequence, including close passes and tidal disruption. Each evolves live.",
+                "Exchange|Eight live systems with three equal stars. Short handovers are allowed. Each verified interval ends before a long drift or stay. Custom starts are excluded."
             }:new[]{
                 "轨道模式|决定星系从什么样的轨道开始",
                 "双星伴行|两颗恒星互绕，行星起初绕第三颗恒星运行。适合观察行星长期围绕同一颗太阳时，温度和纪元怎样变化。",
                 "八字轨道|三颗等质量恒星沿近似八字形的路径追逐。行星从外围出发，它的引力也会扰动这条轨道。",
                 "混沌三体|三颗恒星相互扰动。行星可能在恒星之间转移、远离星系，或被另一颗恒星重新捕获。",
-                "纪元变迁|按顺序使用 7 组初始条件，每组都实时演算。更容易看到红矮星近掠、恒星吞噬和白矮星引起的潮汐解体。"
+                "纪元变迁|按顺序使用 7 组初始条件，每组都实时演算。更容易看到红矮星近掠、恒星吞噬和白矮星引起的潮汐解体。",
+                "主星更替|三颗等质量恒星先后捕获行星，允许短暂交接。按顺序实时演算 8 组初值，在长时间漂移或久不换主前换组。自定义初值不受此限制。"
             };
             if(page==1)return en?new[]{
                 "Camera|Changes the view only. The orbit and save stay the same.",
@@ -60,7 +62,8 @@ namespace Trisolar {
                 var lines=ModeGuide.Lines(page,opt.English,false);
                 int current=page==0?(opt.Custom?-1:opt.Mode):page==1?opt.View:opt.EvolutionMode;
                 var header=lines[0].Split('|');
-                var form=new Form{Text=header[0],ClientSize=R(0,0,658,428).Size,AutoScaleMode=AutoScaleMode.None,
+                int extra=page==0?77:0;
+                var form=new Form{Text=header[0],ClientSize=R(0,0,658,428+extra).Size,AutoScaleMode=AutoScaleMode.None,
                     ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
                     StartPosition=FormStartPosition.CenterParent,BackColor=Night,ForeColor=Ink};
                 Txt(form,header[0],22,13,146,39,Ink,title);
@@ -73,8 +76,8 @@ namespace Trisolar {
                     Txt(box,row[1],129,0,473,71,selected?Ink:Soft);
                     form.Controls.Add(box);
                 }
-                Txt(form,opt.English?"Highlighted row shows the active setting.":current<0?"正在使用自定义初值。":"高亮行是当前选项。查看说明不会切换模式。",22,377,493,36,Soft,caption);
-                var done=Btn(form,opt.English?"Close":"知道了",524,378,114,34,form.Close);
+                Txt(form,opt.English?"Highlighted row shows the active setting.":current<0?"正在使用自定义初值。":"高亮行是当前选项。查看说明不会切换模式。",22,377+extra,493,36,Soft,caption);
+                var done=Btn(form,opt.English?"Close":"知道了",524,378+extra,114,34,form.Close);
                 form.CancelButton=done;form.AcceptButton=done;
                 return form;
             }

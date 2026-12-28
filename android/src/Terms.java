@@ -9,6 +9,8 @@ final class Terms {
         return Text(s);
     }
     public static String Text(String s){
+        if("主星交接中".equals(s))return "Host transition";
+        if("本组结束".equals(s))return "End of sequence";
         if(s==null)return "";
         for(int i=0;i<CN.length;i++)if(s.contains(CN[i]))s=s.replace(CN[i],EN[i]);
         return s;

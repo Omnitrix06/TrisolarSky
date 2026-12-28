@@ -6,8 +6,8 @@ import java.io.*;
 final class World {
     static final int[] FPS={10,15,24,30,60};
     static final double[] SPEED={.25,.5,1,2,4,8,.002};
-    static final String[] MODES={"双星伴行","八字轨道","混沌三体","纪元变迁"};
-    static final String[] INTRO={"两星互绕，行星围绕第三颗恒星运行，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，包括红矮星掠过、恒星吞噬、白矮星潮汐解体。"};
+    static final String[] MODES={"双星伴行","八字轨道","混沌三体","纪元变迁","主星更替"};
+    static final String[] INTRO={"两星互绕，行星围绕第三颗恒星运行，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，包括红矮星掠过、恒星吞噬、白矮星潮汐解体。","三颗等质量恒星轮流捕获行星，允许短暂交接。8 组初值依次实时演算，自定义初值不自动换组。"};
     static final String[] SKIES={"经典银河","微光银河","冷暖星云","旋涡星系","纯黑底色","本地图片"};
     static final String[] ELEMENTS={"时钟","日期与星期","文明纪年","文明状态","纪元与主星","全球均温","恒星速度条","速度曲线","天象提示","天象连线","轨道参考线","行星标记","恒星标记","天体光晕","三颗恒星","蓝色行星"};
     static final int DEFAULT=0xffff ^ (1<<12);
@@ -45,7 +45,7 @@ final class World {
     void evolution(Orbit u){
         int mode=get("evolution",get("cage",0)==1?Evolution.Loop:Evolution.Novel);
         u.f.Path.Configure(mode);
-        u.f.Cage=mode==Evolution.Loop&&get("cage",0)==1;
+        u.f.Cage=u.mode!=4&&mode==Evolution.Loop&&get("cage",0)==1;
         u.f.Range=get("range",1075)/250.;
         if(u.f.Escaped&&mode!=Evolution.Loop)u.gone=u.f.Escaped=false;
         if(u.f.Path.Ejected>=0&&!u.f.Collision&&!u.broken&&!u.f.Escaped)u.gone=mode==Evolution.Novel;
@@ -83,7 +83,7 @@ final class World {
         }
         mode=get("mode",0);generation=selection;config=get("config",0);
         demo=-1;cycle=previewFocus=false;live=null;
-        now=create(mode,mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,false);
+        now=create(mode,mode==4?generation%Seeds.EXCHANGE.length+1:mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,false);
     }
     void example(int n,boolean tour){
         if(owner)return;

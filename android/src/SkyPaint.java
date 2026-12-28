@@ -67,7 +67,10 @@ final class SkyPaint {
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
-    int ageKey,ageSerial,activeKey,systemKey,systemNumber,temperatureTenth;
+    long ageKey,activeKey,systemKey;
+    int ageSerial,systemNumber,temperatureTenth;
+    boolean groupYears;
+    float ageSize,systemSize;
     String clock,date,weekday,age,systemAge,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
@@ -90,6 +93,7 @@ final class SkyPaint {
         return k>0&&show(0)&&abs(px-this.px[1])<70*k&&abs(py-this.py[1]+15*k)<26*k;
     }
     void configure(){
+        groupYears=world.on("groupYears");
         endFocus=world.get("endFocus",0)!=0;en=world.get("english",0)==1;minimal=world.on("minimal");audit=world.on("audit");
         clean=world.get("clean",0)==1;
         infoX=world.get("hudX",0);infoY=world.get("hudY",0);infoSize=world.get("hudSize",100);
@@ -223,6 +227,11 @@ final class SkyPaint {
             c.drawPoints(starXY,first,n,paint);
         }
         paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+    float fitTime(String str,float size){
+        paint.setTextSize(size*s);
+        float room=max(1,2*min(px[2],sw-px[2])-8*s);
+        return size*min(1,room/max(1,paint.measureText(str)));
     }
     void text(Canvas c,String str,float u,float v,float size,int rgb,int alpha){
         paint.setTextSize(size*s);tint(rgb,alpha*opacity/100);
@@ -555,17 +564,19 @@ final class SkyPaint {
         }
         // The clock and temperature use independent display cadences.
         if(show(2)){
-            int elapsed=Orbit.durationKey(o.time/Flight.DAY);
+            long elapsed=Orbit.durationKey(o.time/Flight.DAY);
             if(systemAge==null||systemNumber!=o.counts.SystemNumber||systemKey!=elapsed){
                 systemKey=elapsed;systemNumber=o.counts.SystemNumber;
-                systemAge=o.counts.systemLabel(en)+(en?"    ·    Age ":"    ·    已存在 ")+Orbit.durationText(elapsed,en);
+                systemAge=o.counts.systemLabel(en)+(en?"    ·    Age ":"    ·    已存在 ")+Orbit.durationText(elapsed,en,groupYears);
+                systemSize=fitTime(systemAge,.105f*scale[2]);
             }
-            int key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
-            int active=Orbit.durationKey(o.activeTime/Flight.DAY);
+            long key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
+            long active=Orbit.durationKey(o.activeTime/Flight.DAY);
             if(age==null||ageSerial!=o.serial||ageKey!=key||activeKey!=active){
                 ageSerial=o.serial;ageKey=key;activeKey=active;
-                age=(en?"CIV "+o.serial+"  /  Survived ":"第 "+o.serial+" 号文明  ·  已延续 ")+Orbit.durationText(key,en)
-                    +(en?"  /  Active ":"  ·  已发展 ")+Orbit.durationText(active,en);
+                age=(en?"CIV "+o.serial+"  /  Survived ":"第 "+o.serial+" 号文明  ·  已延续 ")+Orbit.durationText(key,en,groupYears)
+                    +(en?"  /  Active ":"  ·  已发展 ")+Orbit.durationText(active,en,groupYears);
+                ageSize=fitTime(age,.11f*scale[2]);
             }
         }
         if(show(5)){
@@ -576,8 +587,8 @@ final class SkyPaint {
         }
         if(labels!=ms/350){
             labels=ms/350;
-            if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?"Free":Orbit.HOST[o.host]):
-                o.era()+"    "+(o.host<0?"自由漂移":"环绕 "+Orbit.HOST[o.host]);
+            if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?(o.exchange()?"Transition":"Free"):Orbit.HOST[o.host]):
+                o.era()+"    "+(o.host<0?(o.exchange()?"主星交接中":"自由漂移"):"环绕 "+Orbit.HOST[o.host]);
             if(show(3))stage=en?Terms.Text(o.lifeText()):(o.life>=4?"毁于":"")+o.lifeText();
             if(show(8)){
                 String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();
@@ -597,8 +608,8 @@ final class SkyPaint {
             text(c,date,px[1],row+17*s*size,11.5f*size,ICE,178);
         }
         if(show(2)){
-            text(c,age,px[2],py[2],.11f*scale[2],WHITE,158);
-            text(c,systemAge,px[2],py[2]+.16f*s*scale[2],.105f*scale[2],ICE,170);
+            text(c,age,px[2],py[2],ageSize,WHITE,158);
+            text(c,systemAge,px[2],py[2]+.16f*s*scale[2],systemSize,ICE,170);
         }
         if(compact)return;
         if(show(8))text(c,banner,px[3],py[3],.13f*scale[3],ICE,224);

@@ -106,8 +106,25 @@ class CoreCheck {
         verify(Seeds.guide(0).contains("纪元变迁")&&Seeds.guide(1).contains("跟随触摸")&&Seeds.guide(2).contains("自然演化")&&Seeds.guide(5).contains("Natural"),"option guides");
         Chronicle ranking=new Chronicle();
         ranking.Finish(2,2,182.625,"heat",36.525);ranking.Finish(1,1,365.25,"cold",91.3125);
-        verify("1.00 年 / 0.25 年".equals(ranking.durations(0,false))&&"0.50 yr / 0.10 yr".equals(ranking.durations(1,true)),"ranking years");
+        verify("1.00 年 / 0.25 年".equals(ranking.durations(0,false,true))&&"0.50 yr / 0.10 yr".equals(ranking.durations(1,true,true)),"ranking years");
         file=args[0];
+        for(int seed=1;seed<=Seeds.EXCHANGE.length;seed++){
+            Orbit u=make(4,seed,0);
+            int hosts=0,previous=-1;double gap=0,longest=0,change=0;
+            for(int i=0;i<Seeds.EXCHANGE[seed-1];i++){
+                verify(!u.ended(true)&&!u.f.Active,"early exchange "+seed+" at "+i);
+                u.advance(Orbit.DT);
+                double speed=Orbit.norm(u.v,9);
+                verify(.5*speed*speed<1/u.r[0]+1/u.r[1]+1/u.r[2]&&Orbit.norm(u.p,9)<3
+                    &&Math.min(u.r[0],Math.min(u.r[1],u.r[2]))*Flight.AU<3.4,"unbound");
+                gap=u.host<0?gap+Orbit.DT*Flight.YEAR:0;
+                longest=Math.max(gap,longest);
+                verify(gap<.6&&u.years()-change<2.1,"prolonged drift/hold");
+                if(u.host>=0&&u.host!=previous){previous=u.host;hosts|=1<<previous;change=u.years();}
+            }
+            verify(u.exchangeDone&&!u.gone&&hosts==7&&u.transfers>=3&&u.next()==seed%Seeds.EXCHANGE.length+1,"host exchange "+seed);
+            System.out.println("PASS exchange "+seed+" changes "+u.transfers+" gap "+longest);
+        }
         for(int q=0;q<3;q++){
             SeedSpace space=SeedSpace.exchange(new FileInputStream(file));space.plane=q;
             double[] before=new double[2],after=new double[2];double depth=space.row[22+space.h()];
@@ -162,6 +179,9 @@ class CoreCheck {
         loss.advance(8/Flight.YEAR-stopped,true);
         verify(!loss.ended(true)&&loss.life==5&&loss.serial==1&&loss.counts.SystemNumber==1,"rebuilding takes time");
         power();pairs();
+        verify(Orbit.yearText(1250065,false,true).equals("1万2千500.65 年")&&Orbit.yearText(1250065,false,false).equals("12500.65 年"),"year grouping");
+        verify(Orbit.durationText(Orbit.durationKey(365.25*123456789.04),false).equals("1亿2千345万6千789.04 年"),"long year key");
+        verify(Orbit.yearText(1250065,true,true).equals("12,500.65 yr"),"english grouping");
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
         verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.23),false).equals("1.23 年"),"year precision");

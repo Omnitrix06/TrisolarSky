@@ -172,7 +172,7 @@ namespace Trisolar
             }
             for(int j=0;j<3;j++)names[j].At((float)pos[j].X+scale*22,(float)pos[j].Y-scale*22,alpha);
         }
-        void Label(Graphics g,string txt,float x,float y,float size,string font,Color color,int opacity,StringAlignment align=StringAlignment.Center)
+        void Label(Graphics g,string txt,float x,float y,float size,string font,Color color,int opacity,StringAlignment align=StringAlignment.Center,float maxWidth=0)
         {
             var key=new KeyValuePair<string,float>(font,size);
             Font f;
@@ -180,6 +180,15 @@ namespace Trisolar
             using(SolidBrush ink=new SolidBrush(Color.FromArgb(opacity,color)))
             using(StringFormat fmt=StringFormat.GenericTypographic){
                 fmt.Alignment=align;fmt.LineAlignment=StringAlignment.Center;
+                if(maxWidth>0&&txt.Length*size>maxWidth){
+                    float width=g.MeasureString(txt,f,Int32.MaxValue,fmt).Width;
+                    if(width>maxWidth){
+                        var saved=g.Save();
+                        g.TranslateTransform(x,y);g.ScaleTransform(maxWidth/width,1);
+                        g.DrawString(txt,f,ink,PointF.Empty,fmt);
+                        g.Restore(saved);return;
+                    }
+                }
                 g.DrawString(txt,f,ink,new PointF(x,y),fmt);
             }
         }
@@ -226,8 +235,8 @@ namespace Trisolar
             double days=time/Flight.DAY;
             return days<365?(long)days:-(long)Math.Round(days*100/365.25,MidpointRounding.AwayFromZero);
         }
-        static string DurationText(long key,bool en){
-            return key<0?(-key*.01).ToString("F2")+(en?" yr":" 年"):key+(en?" days":" 日");
+        static string DurationText(long key,Options o){
+            return key<0?YearFormat.Format(-key,o.English,o.GroupYears):key+(o.English?" days":" 日");
         }
         // The live clock survives civilization changes. Only a new system resets it.
         void SystemAge(Universe u,Options o){
@@ -235,8 +244,8 @@ namespace Trisolar
             if(lastSystemAge==key)return;
             lastSystemAge=key;
             systemAge.Redraw(g=>Label(g,u.Counts.SystemLabel(o.English)+(o.English?"     ·     Age ":"     ·     已存在 ")+
-                DurationText(key,o.English),
-                160,14,15,"Microsoft YaHei UI",Muted,170));
+                DurationText(key,o),
+                160,14,15,"Microsoft YaHei UI",Muted,170,maxWidth:312));
         }
         void Summary(Universe u,Options o)
         {
@@ -251,17 +260,17 @@ namespace Trisolar
             if(!sameLine)lastSummary=o.English?"Civilization "+u.Civilization+(u.Dead?" ended":" active"):"第 "+u.Civilization+" 号文明"+(u.Dead?"已终结":"运行中");
             lastSerial=u.Civilization;lastCause=cause;lastAge=age;lastYears=years;
             string detail=u.Dead?(o.English?Terms.Text(u.DeathCause):u.DeathCause):
-                (o.English?"Survived ":"已延续 ")+(years?(age*.01).ToString("F2")+(o.English?" yr":" 年"):age+(o.English?" days":" 日"));
+                (o.English?"Survived ":"已延续 ")+DurationText(years?-age:age,o);
             string title=u.PartialActivity?(o.English?"Active since update ":"升级后发展 "):(o.English?"Active ":"已发展 ");
-            detail+="   ·   "+title+DurationText(active,o.English);
+            detail+="   ·   "+title+DurationText(active,o);
             bool lowerOnly=sameLine&&o.Place.Stacked;
             summary.Paint(g=>{
                 if(!o.Place.Stacked){
-                    Label(g,(o.English?"CIV ":"第 ")+u.Civilization.ToString("D2")+(o.English?"":" 号文明")+"   ·   "+detail,230,34,o.English&&u.PartialActivity?14:16,"Microsoft YaHei UI",Muted,188);
+                    Label(g,(o.English?"CIV ":"第 ")+u.Civilization.ToString("D2")+(o.English?"":" 号文明")+"   ·   "+detail,230,34,o.English&&u.PartialActivity?14:16,"Microsoft YaHei UI",Muted,188,maxWidth:452);
                     return;
                 }
                 if(!lowerOnly)Label(g,lastSummary,230,16,19,"Microsoft YaHei UI",Muted,155);
-                Label(g,detail,230,48,o.English&&u.PartialActivity?15:18,"Microsoft YaHei UI",Muted,123);
+                Label(g,detail,230,48,o.English&&u.PartialActivity?15:18,"Microsoft YaHei UI",Muted,123,maxWidth:452);
             },lowerOnly?new RectangleF(0,32,460,36):sameLine?new RectangleF(0,16,460,36):RectangleF.Empty);
         }
         void Signal(Universe u,int example,bool close,Options opt)
@@ -274,12 +283,12 @@ namespace Trisolar
             else if(u.StillMask!=0)detail="远方恒星视方向近似不变，距离正在缩短";
             if(close){
                 title="文明终结    /    "+u.DeathCause;
-                detail="第 "+u.Civilization+" 号文明    ·    延续 "+u.AgeText+"    ·    "+u.Level+"阶段";
+                detail="第 "+u.Civilization+" 号文明    ·    延续 "+u.DisplayAge(opt.GroupYears)+"    ·    "+u.Level+"阶段";
 
             }
             if(opt.English){
                 title=close?"Civilization lost · "+Terms.Text(u.DeathCause):Terms.Text(u.SkyText);
-                detail="Year "+u.YearText+"     /     "+Universe.TemperatureText(u.DisplayTemperature)+"     /     "+u.SolarFlux.ToString("G4")+" S⊕";
+                detail=u.DisplayTime(true,opt.GroupYears)+"     /     "+Universe.TemperatureText(u.DisplayTemperature)+"     /     "+u.SolarFlux.ToString("G4")+" S⊕";
             }
             if(u.F.Cloud!=null){
                 title=(opt.English?Terms.Text(u.Status):u.Status)+(u.F.Consumed?"":opt.English?"   /   Column density":"   /   投影面密度");
@@ -299,7 +308,7 @@ namespace Trisolar
             }
             if(example>=ExampleOrbit.All.Length){
                 string name=opt.English?new[]{"Return","Change of host","Breakup"}[example-ExampleOrbit.All.Length]:ExampleOrbit.Get(example).Title;
-                title=(opt.English?"Replay   /   ":"演化预览   /   ")+name+"    ·    "+u.YearText+(opt.English?" yr":" 年");
+                title=(opt.English?"Replay   /   ":"演化预览   /   ")+name+"    ·    "+YearFormat.Years(u.Years,opt.English,opt.GroupYears);
                 detail=u.F.Path.Ejected>=0?(opt.English?"Star "+Universe.Stars[u.F.Path.Ejected]+" unbound":u.Status):
                     example==10?"γ    "+(u.P[2].Length*Flight.AU).ToString("F2")+" AU   ·   "+
                       (u.F.Path.Returns>0?(opt.English?"Returned":"已返回"):V.Dot(u.P[2],u.Speed[2])<0?(opt.English?"Inbound":"返回中"):(opt.English?"Outbound":"远离中")):
@@ -503,8 +512,8 @@ namespace Trisolar
                         int n=Math.Min(5,rank?bk.Used:bk.Events);
                         if(n==0)Label(g,rank?(en?"Waiting for the first completed civilization":"首个文明终结后，按生存年数入榜"):(en?"No events yet":"暂无记录"),320,48,16,f,Muted,184);
                         for(int i=0;i<n;i++){
-                            string t=rank?(i+1).ToString("D2")+"       #"+bk.Number[i]+"       "+bk.Lifespan(i,en)+"   /   "+bk.Development(i,en)+"       "+(en?Terms.Text(bk.End[i]):bk.End[i]):(en?TranslateNote(bk.Notes[i]):bk.Notes[i]);
-                            Label(g,t,320,46+i*27,16,f,i==0?White:Ice,226-i*30);
+                            string t=rank?(i+1).ToString("D2")+"       #"+bk.Number[i]+"       "+bk.Lifespan(i,en,o.GroupYears)+"   /   "+bk.Development(i,en,o.GroupYears)+"       "+(en?Terms.Text(bk.End[i]):bk.End[i]):(en?TranslateNote(bk.Notes[i]):bk.Notes[i]);
+                            Label(g,t,320,46+i*27,16,f,i==0?White:Ice,226-i*30,maxWidth:620);
                         }
                     }
                 });

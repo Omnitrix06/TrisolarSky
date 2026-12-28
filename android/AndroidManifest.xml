@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.trisolar.sky" android:versionCode="27" android:versionName="3.0.14">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.trisolar.sky" android:versionCode="28" android:versionName="3.0.15">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
     <uses-feature android:name="android.software.live_wallpaper" android:required="true"/>
     <application android:label="@string/title" android:icon="@drawable/icon" android:allowBackup="false" android:largeHeap="false" android:theme="@style/Sky">

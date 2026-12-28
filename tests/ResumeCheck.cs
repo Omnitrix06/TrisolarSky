@@ -63,9 +63,11 @@ class ResumeCheck {
     static void Slots(){
         string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
         try{
-            var stamps=new double[12];
+            Check(YearFormat.Years(12500.65,false,true)=="1万2千500.65 年"&&YearFormat.Years(12500.65,false,false)=="12500.65 年","year grouping");
+            Check(YearFormat.Years(123456789.04,false,true)=="1亿2千345万6千789.04 年"&&YearFormat.Years(12500.65,true,true)=="12,500.65 yr","long years");
+            var stamps=new double[15];
             using(var scene=new Scene(800,450,Settings(0,1))){
-                for(int i=0;i<12;i++){
+                for(int i=0;i<15;i++){
                     if(i>0)Checkpoint.Switch(scene,folder,i/3,i%3,false);
                     Check(scene.U.Time==0&&scene.U.Civilization==1&&scene.U.Book.Used==0&&scene.History.Count==0,"not a fresh slot");
                     Check(scene.U.Counts.SystemNumber==1,"fresh combination must start at one");
@@ -76,13 +78,13 @@ class ResumeCheck {
                     scene.U.Counts.Total[2]=100+i;
                     scene.History.Enqueue("orbit "+i);
                 }
-                for(int i=0;i<12;i++){
+                for(int i=0;i<15;i++){
                     Checkpoint.Switch(scene,folder,i/3,i%3,true);
                     Check(scene.U.Time==stamps[i]&&scene.O.Mode==i/3&&scene.O.EvolutionMode==i%3,"wrong slot");
                     Check(scene.U.Counts.SystemNumber==100+i,"system number from a different slot");
                     Check(scene.U.Book.Number[0]==i+1&&scene.History.Peek()=="orbit "+i&&scene.U.Counts.Total[2]==100+i,"mixed records");
                 }
-                Check(Directory.GetFiles(folder).Length==12,"save limit");
+                Check(Directory.GetFiles(folder).Length==15,"save limit");
                 var other=File.ReadAllBytes(Checkpoint.Slot(folder,0,2));
                 Checkpoint.Switch(scene,folder,0,0,false);
                 Check(scene.U.Time==0&&scene.U.Counts.SystemNumber==1&&scene.U.Civilization==1&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
@@ -92,11 +94,11 @@ class ResumeCheck {
                 File.WriteAllBytes(corrupt,new byte[7]);
                 try{Checkpoint.Switch(scene,folder,2,1,true);throw new Exception("accepted truncated save");}catch(InvalidDataException){}
                 Check(scene.O.Mode==0&&scene.O.EvolutionMode==2&&scene.U.Time==stamps[2],"lost active slot on load error");
-                Console.WriteLine("PASS 12 independent slots, replacement and rejected load, "+Directory.GetFiles(folder).Sum(p=>new FileInfo(p).Length)+" bytes after truncation");
+                Console.WriteLine("PASS 15 independent slots, replacement and rejected load, "+Directory.GetFiles(folder).Sum(p=>new FileInfo(p).Length)+" bytes after truncation");
             }
         }finally{
             if(Directory.Exists(folder)){
-                for(int i=0;i<12;i++)File.Delete(Checkpoint.Slot(folder,i/3,i%3));
+                for(int i=0;i<15;i++)File.Delete(Checkpoint.Slot(folder,i/3,i%3));
                 Directory.Delete(folder);
             }
         }
@@ -113,7 +115,7 @@ class ResumeCheck {
             book.Finish(8,1,182.625,"hot",20,true);book.Finish(7,1,365.25,"cold",91.3125);
             Check(book.Development(0,false)==.25.ToString("F2")+" 年"&&book.Partial[1]&&book.ActiveDays[1]==20,"activity follows ranked civilization");
             Check(book.Lifespan(0,false)==1.0.ToString("F2")+" 年"&&book.Lifespan(1,true)==.5.ToString("F2")+" yr","year format");
-            for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?627:1,path);
+            for(int i=0;i<5;i++)Roundtrip(i,i==3?740:i==2?627:1,path);
             Encounter(false,path);Encounter(true,path);
             var rebuild=new Options{ResumeEvolution=true,Mode=2,EvolutionMode=Evolution.Natural,Custom=true,
                 Elements=Elements.Format(ExampleOrbit.Recovery(0).F)};

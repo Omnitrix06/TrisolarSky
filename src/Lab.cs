@@ -15,7 +15,7 @@ sealed partial class Wallpaper {
         if(editor!=null)editor.Close();if(desk!=null)desk.Close();
         var defaults=new Options{ResumeEvolution=o.ResumeEvolution};defaults.InitTails();
         foreach(var field in typeof(Options).GetFields())if(!field.IsStatic)field.SetValue(o,field.GetValue(defaults));
-        NewUniverse(0,1);ApplyResolution(0);o.Save();lab.Close();
+        NewUniverse(0,1);ApplyResolution(0);SaveSettings();lab.Close();
     }
     sealed class Lab:Form {
         readonly Wallpaper app;
@@ -30,8 +30,8 @@ sealed partial class Wallpaper {
         readonly CheckBox custom,cage,manual,english,quick,audit,loading;
         readonly NumericUpDown range,a,b,c,dx,dy,ds,tx,ty,ts;
         internal void SyncPolicy(){
-            cage.Enabled=opt.EvolutionMode==Evolution.Loop;
-            cage.Checked=opt.Cage;manual.Checked=opt.Manual;
+            cage.Enabled=opt.Mode!=4&&opt.EvolutionMode==Evolution.Loop;
+            cage.Checked=opt.Mode!=4&&opt.Cage;manual.Checked=opt.Manual;
         }
         int solid;bool applyColor;
         readonly Font heading;
@@ -69,8 +69,8 @@ sealed partial class Wallpaper {
             Txt(L("轨道与光度","Dynamics and luminosity"),22,12,390,32,true);
             range=Input(L("边界 AU","Limit AU"),22,55,opt.EscapeAU,1,2000,2);
             manual=Flag("终局后手动重启","Manual restart",194,52,opt.Manual);
-            cage=Flag("引力牢笼 · 仅循环","Cage · Loop only",370,52,opt.Cage);
-            cage.Enabled=opt.EvolutionMode==Evolution.Loop;
+            cage=Flag("引力牢笼 · 仅循环","Cage · Loop only",370,52,opt.Mode!=4&&opt.Cage);
+            cage.Enabled=opt.Mode!=4&&opt.EvolutionMode==Evolution.Loop;
             a=Input("α  ×",22,94,opt.LightA,0,20,2);b=Input("β  ×",192,94,opt.LightB,0,20,2);c=Input("γ  ×",362,94,opt.LightC,0,20,2);
             Txt(L("距离以质心为原点。光度是相对各星本征光度的倍率。","Escape distance from barycentre. Light factors scale intrinsic luminosity."),22,124,544,25);
             Txt(L("质量与初值","Mass model"),22,157,126,32,true);
@@ -85,7 +85,7 @@ sealed partial class Wallpaper {
                 BackColor=panel,ForeColor=ForeColor,BorderStyle=BorderStyle.FixedSingle,Font=new Font("Consolas",13*scale,GraphicsUnit.Pixel)};
             Controls.Add(seed);seed.Text=opt.Custom?opt.Elements:DefaultRows();
             Action hint=()=>{
-                mass.Enabled=!custom.Checked&&opt.Mode!=1&&opt.Mode!=3;
+                mass.Enabled=!custom.Checked&&opt.Mode!=1&&opt.Mode!=3&&opt.Mode!=4;
                 massHint.Text=custom.Checked?L("按 α、β、γ、行星排列。每行填写质量、XYZ 位置与速度。","Order: α, β, γ, planet. Columns: mass, position, velocity."):
                     !mass.Enabled?L("本轨道有专用质量。双星伴行、混沌三体可切换质量。","Fixed masses for this orbit. Use Binary or Chaotic."):
                     mass.SelectedIndex==1?L("α / β / γ 各 1 个太阳质量，行星 1 个地球质量。均为模拟假设。","Three solar analogues and one Earth mass. Assumed."):
@@ -178,7 +178,7 @@ sealed partial class Wallpaper {
             opt.InfoSize=(int)ds.Value;opt.InfoX=(int)dx.Value;opt.InfoY=(int)dy.Value;
             if(restart)app.NewUniverse(opt.Mode,opt.Seed);
             else if(app.surface!=null)app.surface.World.Live.ConfigureEvolution(opt);
-            app.DeskChanged();if(app.desk!=null)app.desk.Sync();opt.Save();if(reopen){var old=app.desk.Selected;app.desk.Close();app.ShowDesk(old);}Close();
+            app.DeskChanged();if(app.desk!=null)app.desk.Sync();app.SaveSettings();if(reopen){var old=app.desk.Selected;app.desk.Close();app.ShowDesk(old);}Close();
         }
         protected override void Dispose(bool disposing){
             if(disposing){timer.Dispose();heading.Dispose();seed.Font.Dispose();Font.Dispose();}

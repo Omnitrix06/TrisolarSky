@@ -47,13 +47,13 @@ namespace Trisolar {
             }
         }
         internal static string Slot(string folder,int mode,int policy){
-            Require(mode>=0&&mode<4&&policy>=0&&policy<3);
+            Require(mode>=0&&mode<5&&policy>=0&&policy<3);
             return Path.Combine(folder,"orbit-"+mode+"-"+policy+".bin");
         }
         internal static string Identifiers(int system,int civilization,bool en){
             return (en?"System ":"星系 ")+system.ToString("D2")+(en?"  ·  CIV ":"  ·  文明 ")+civilization.ToString("D2");
         }
-        internal static string Summary(string path,bool en,bool singleLine=false){
+        internal static string Summary(string path,bool en,bool singleLine=false,bool grouped=true){
             // The grid only needs the small fixed header. Validate the entire file before use.
             try{
                 using(var r=new BinaryReader(File.OpenRead(path))){
@@ -61,7 +61,7 @@ namespace Trisolar {
                     double years=r.ReadDouble();int id=r.ReadInt32();
                     int system=version==1?1:r.ReadInt32();
                     Require(system>0);
-                    return Identifiers(system,id,en)+(singleLine?"   ·   ":"\n")+years.ToString("F2")+(en?" yr":" 年");
+                    return Identifiers(system,id,en)+(singleLine?"   ·   ":"\n")+YearFormat.Years(years,en,grouped);
                 }
             }catch(IOException){return en?"Unreadable save":"进度不可读";}
             catch(UnauthorizedAccessException){return en?"No access":"无法访问";}
@@ -168,6 +168,10 @@ namespace Trisolar {
     sealed partial class Universe {
         internal void Transfer(Checkpoint s){
             s.Take(ref Seed); s.Take(ref Mode); s.Take(ref Civilization); s.Take(ref steps);
+            if(Mode==4){
+                Checkpoint.Require(Seed>=1&&Seed<=ExchangeSteps.Length);
+                s.Take(ref lastChange);s.Take(ref freeSteps);s.Take(ref ExchangeDone);
+            }
             s.Take(ref Head); s.Take(ref Count); s.Take(ref left); s.Take(ref passLeft);
             s.Take(ref born); s.Take(ref died); s.Take(ref Temperature); s.Take(ref Dead); s.Take(ref Escape);
             s.Take(ref BioLost); s.Take(ref Custom); s.Take(ref EndSeconds);
@@ -293,7 +297,7 @@ namespace Trisolar {
         }
         void DeleteModeSaves(){
             if(progressFolder==null||!Directory.Exists(progressFolder))return;
-            for(int i=0;i<4;i++)for(int j=0;j<3;j++){
+            for(int i=0;i<5;i++)for(int j=0;j<3;j++){
                 string path=Checkpoint.Slot(progressFolder,i,j);
                 File.Delete(path+".new");
                 File.Delete(path);
@@ -304,7 +308,7 @@ namespace Trisolar {
             if(!enabled&&MessageBox.Show(desk,o.English?"Turning off saves deletes all saved combinations. The current orbit stays live. Continue?":"关闭后会删除所有模式存档，当前实况仍会继续。确定关闭？",
                 o.English?"Mode saves":"模式存档",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             o.ResumeEvolution=enabled;
-            o.Save();
+            SaveSettings();
             if(!enabled)try{DeleteModeSaves();}
             catch(Exception e){Warn("已停止续演，无法删除旧进度",e.Message);}
         }

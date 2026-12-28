@@ -6,10 +6,10 @@ sealed partial class Chronicle {
     public readonly int[] Number=new int[8],Seed=new int[8];
     public readonly string[] End=new string[8],Notes=new string[8];
     public int Used,Events;
-    internal string Lifespan(int i,bool en){return (Days[i]/365.25).ToString("F2")+(en?" yr":" 年");}
-    internal string Development(int i,bool en){
+    internal string Lifespan(int i,bool en,bool grouped=true){return YearFormat.Years(Days[i]/365.25,en,grouped);}
+    internal string Development(int i,bool en,bool grouped=true){
         if(ActiveDays[i]<0)return "—";
-        return (Partial[i]?(en?"since update ":"升级后 "):"")+(ActiveDays[i]/365.25).ToString("F2")+(en?" yr":" 年");
+        return (Partial[i]?(en?"since update ":"升级后 "):"")+YearFormat.Years(ActiveDays[i]/365.25,en,grouped);
     }
     public void Finish(int id,int seed,double days,string cause,double activeDays=-1,bool partial=false){
         int i=0;

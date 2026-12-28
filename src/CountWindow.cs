@@ -57,7 +57,7 @@ namespace Trisolar
             string status=scene.Example>=0?"演示中 · 实况暂停":paused()?"实况暂停":"桌面实况";
             Write(g,en?"Statistics":"现象统计",22,13,130,32,heading,Ink);
             Write(g,(en?"Live":status)+"    /    "+u.Counts.SystemLabel(en)+"    /    "+
-                (en?u.YearText+" yr    /    CIV "+u.Civilization:u.Elapsed+"    /    第 "+u.Civilization+" 号文明")+
+                (en?u.DisplayTime(true,scene.O.GroupYears)+"    /    CIV "+u.Civilization:u.DisplayTime(false,scene.O.GroupYears)+"    /    第 "+u.Civilization+" 号文明")+
                 (en?"    /    Seed ":"    /    种子 ")+u.Seed,22,43,800,26,caption,Soft);
             Write(g,(en?"Observed   ":"本次已观测   ")+seen+" / "+counts.Total.Length+(en?"":" 项"),856,20,244,40,Font,Accent,true);
             using(var panel=new SolidBrush(Color.FromArgb(20,31,47)))

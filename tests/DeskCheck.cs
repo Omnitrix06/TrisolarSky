@@ -65,6 +65,11 @@ namespace Trisolar
                 ui.Save("work/resume-settings.png",ImageFormat.Png);
             }
             o.ResumeEvolution=false;desk.Sync();
+            var grouped=Find<CheckBox>(desk,"年份分段显示");
+            Verify(grouped.Checked&&o.GroupYears,"grouped years enabled by default");
+            grouped.Checked=false;
+            Verify(!o.GroupYears&&scene.U==sim&&sim.Time==t,"format change must not reset the simulation");
+            grouped.Checked=true;
             var inset=Find<CheckBox>(desk,"近星观测窗");
             Verify(inset.Checked&&o.PairInset,"close pair default");
             inset.Checked=false;Verify(!o.PairInset&&o.SpeedBars,"independent inset toggle");
@@ -253,6 +258,7 @@ namespace Trisolar
             camera.Checked=true;Verify(scene.U.EndSeconds==0,"re-enable during extinction");
             camera.Checked=false;scene.U.Dead=wasDead;
             Find<Button>(desk,"2×").PerformClick();Verify(o.Speed==2,"speed");
+            Find<Button>(Find<Button>(desk,"八字轨道").Parent,"主星更替").PerformClick();Verify(o.Mode==4&&surface.World.U.Exchange,"exchange mode");
             Find<Button>(desk,"八字轨道").PerformClick();Verify(o.Mode==1&&surface.World.U.Mode==1,"mode");
             Console.WriteLine("PASS: 16 toggles, 6 backgrounds, fallbacks, dynamic/paused stars, state and previews");
             save=0;desk.Close();desk=null;

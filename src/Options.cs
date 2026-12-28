@@ -27,6 +27,7 @@ namespace Trisolar
     }
     public sealed partial class Options
     {
+        public bool GroupYears=true;
         public bool Clock=true, Stats=true, Chronicle=true, Guide=true, Marker=true, Clean, PauseCovered=true;
         // Keep the old PauseCovered preference readable in both directions.
         // In 2.9 a paused desktop always released the graphics device.
@@ -147,7 +148,7 @@ namespace Trisolar
                     s.NormalizeDisplay(s.LayoutVersion==0);
                     s.InitTails();
                     if(s.RenderEdge<800||s.RenderEdge>4096)s.RenderEdge=0;
-                    if(s.Mode>=0&&s.Mode<=3&&s.Trails>=0&&s.Trails<=3&&s.Fps>=15&&s.Fps<=60&&s.Speed>0&&s.Speed<=8&&s.Zoom>0&&s.Zoom<=2)return s;
+                    if(s.Mode>=0&&s.Mode<=4&&s.Trails>=0&&s.Trails<=3&&s.Fps>=15&&s.Fps<=60&&s.Speed>0&&s.Speed<=8&&s.Zoom>0&&s.Zoom<=2)return s;
                 }
             }catch(Exception){}
             var defaults=new Options();defaults.NormalizeDisplay(false);defaults.InitTails();return defaults;
