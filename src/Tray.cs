@@ -137,7 +137,7 @@ namespace Trisolar
         }
         void SessionChanged(object sender,SessionSwitchEventArgs e)
         {
-            if(e.Reason==SessionSwitchReason.SessionLock){FlushSettings();sessionLocked=true;LivePanels(false);Recheck();}
+            if(e.Reason==SessionSwitchReason.SessionLock){EndDrag();FlushSettings();sessionLocked=true;LivePanels(false);Recheck();}
             if(e.Reason==SessionSwitchReason.SessionUnlock){sessionLocked=false;dirty=true;last=watch.Elapsed.TotalSeconds;LivePanels(!hidden);Recheck();}
         }
         void PowerChanged(object sender,PowerModeChangedEventArgs e){if(e.Mode==PowerModes.Resume){reset=true;Recheck();}}
@@ -320,7 +320,7 @@ namespace Trisolar
                 if(surface!=null)surface.World.FreezeView();Options init=new Options();
                 o.Azimuth=init.Azimuth;o.Incline=init.Incline;o.Zoom=1;o.Roll=init.Roll;o.View=0;
             });
-            var help=Add(view,"在桌面按住鼠标中键拖动可旋转");help.ForeColor=Color.LightSteelBlue;
+            var help=Add(view,"中键拖动旋转，保留当前视角模式");help.ForeColor=Color.LightSteelBlue;
             history=Add(items,"文明日志");
             Add(items,"保存当前画面",Snapshot);
             items.Add(new ToolStripSeparator());
@@ -403,24 +403,28 @@ namespace Trisolar
                 }
             }
             leftPressed=left;
-            if(held&&!down && bounds.Contains(p) && surface.OnDesktop(p)){
-                manualDrag=true;prev=p;sc.FreezeView();
-            }
+            return DragView(p,held,held&&!down&&bounds.Contains(p)&&surface.OnDesktop(p));
+        }
+        void EndDrag(){
+            if(manualDrag)save=watch.Elapsed.TotalSeconds+.75;
+            manualDrag=false;
+        }
+        bool DragView(Point p,bool held,bool startOnDesktop)
+        {
+            if(held&&!down&&startOnDesktop){manualDrag=true;prev=p;}
             down=held;
-            if(manualDrag){
-                if(!held){manualDrag=false;save=watch.Elapsed.TotalSeconds+.75;}
-                else {
-                    o.Azimuth+=(p.X-prev.X)*.005;
-                    o.Incline=Math.Max(-1.51,Math.Min(1.51,o.Incline+(p.Y-prev.Y)*.005));prev=p;
-                }
+            if(!held)EndDrag();
+            if(manualDrag||o.View==2){
+                surface.World.Pointer(2.0*(p.X-bounds.Left)/bounds.Width-1,2.0*(p.Y-bounds.Top)/bounds.Height-1,
+                                      manualDrag?p.X-prev.X:0,manualDrag?p.Y-prev.Y:0);
+                prev=p;
             }
-            if(o.View==2)sc.Look(2.0*(p.X-bounds.Left)/bounds.Width-1,2.0*(p.Y-bounds.Top)/bounds.Height-1);
             return manualDrag;
         }
         void StepWorld(double dt){
             bool sampling=surface.World.Example>=0;
             if(!paused&&!hidden)surface.World.U.F.Pipeline=true;
-            surface.World.Advance(dt,paused||hidden);
+            surface.World.Advance(dt,paused||hidden,manualDrag);
             if(sampling&&surface.World.Example<0)paused=pauseBefore;
         }
         void Tick(object sender,EventArgs args)
@@ -459,11 +463,11 @@ namespace Trisolar
                     if(covered&&!hidden){
                         if(!ListenForExposure())Unpark();
                     }else if(hooks.Count>0)Unpark();
+                    if(covered&&!prior){EndDrag();leftPressed=false;}
                     if(prior&&!covered){dirty=true;due=now;alignClock=0;}
                     if(was!=hidden)LivePanels(!hidden);
                     if(hidden&&!was){
                         FlushSettings();releaseAt=surface.Sleeping?now:now+3;
-                        down=manualDrag=leftPressed=false;
                     }
                     if(was&&!hidden){dirty=true;last=due=now;nextPreview=alignClock=0;}
                     check=now+(covered?.20:.4);
@@ -485,7 +489,7 @@ namespace Trisolar
                 double step=1.0/o.Fps;
                 if(!dirty||now>=due)due=NextBeat(now,step,precise);
                 double dt=Math.Max(0,Math.Min(.12,now-last));last=now;
-                bool drag=Mouse();
+                bool drag=!covered&&Mouse();
                 if(dirty||drag||o.View==2)refresh=now+1.4;
                 if(paused && now>refresh){
                     timer.Interval=o.Clean||!o.Clock?160:32;

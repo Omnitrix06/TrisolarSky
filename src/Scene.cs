@@ -95,8 +95,18 @@ namespace Trisolar
             SkyLayer.seconds=old.SkyLayer.seconds;SkyLayer.phase=old.SkyLayer.phase;
             foreach(var line in old.History)History.Enqueue(line);
         }
-        public void Look(double x,double y){lookX=x;lookY=y;}
-        public void Advance(double seconds,bool paused)
+        const double FollowX=.60,FollowY=.45;
+        public void Pointer(double x,double y,int dx,int dy)
+        {
+            // Keep the orbit phase and framing. Count pointer motion only once in follow mode.
+            if(dx!=0||dy!=0){
+                O.Azimuth+=dx*.005-(O.View==2?(x-lookX)*FollowX:0);
+                double delta=dy*.005-(O.View==2?(y-lookY)*FollowY:0);
+                O.Incline=Math.Max(-1.51,Math.Min(1.51,O.Incline+delta));
+            }
+            if(O.View==2){lookX=x;lookY=y;}
+        }
+        public void Advance(double seconds,bool paused,bool dragging=false)
         {
             double smooth=1-Math.Exp(-seconds*4);
             if(!paused){
@@ -108,13 +118,13 @@ namespace Trisolar
                     else if(U.EndSeconds<6)U.EndSeconds+=seconds;
                 }
                 SkyLayer.Advance(seconds,O);
-                if(O.View==1||CenteredZoom)angle+=seconds*.042;
+                if(!dragging&&(O.View==1||CenteredZoom))angle+=seconds*.042;
             }
             double target=Framing();
             extent=LockedOrigin?target:extent+(target-extent)*(1-Math.Exp(-seconds*(target>extent?2.7:.25)));
             zoom+=(O.Zoom-zoom)*smooth;
-            azimuth+=(O.Azimuth+angle+(O.View==2?lookX*.60:0)-azimuth)*smooth;
-            tilt+=(O.Incline+(O.View==2?lookY*.45:0)-tilt)*smooth;
+            azimuth+=(O.Azimuth+angle+(O.View==2?lookX*FollowX:0)-azimuth)*smooth;
+            tilt+=(O.Incline+(O.View==2?lookY*FollowY:0)-tilt)*smooth;
             roll+=(O.Roll-roll)*smooth;
         }
         public void FreezeView()
