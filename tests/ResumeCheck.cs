@@ -28,7 +28,18 @@ class ResumeCheck {
             Equal(a,b,path);
             for(int i=0;i<90;i++){a.Advance(1.0/60,false);b.Advance(1.0/60,false);}
             Equal(a,b,path);
-            if(mode==2)Check(b.U.Dead&&b.U.Civilization==1&&b.U.Book.Used==1,"reconstruction and ranking");
+            if(mode==2){
+                Check(b.U.Dead&&b.U.Civilization==1&&b.U.Book.Used==1,"reconstruction and ranking");
+                // Replay the same seed. The first civilization must not appear twice in the saved ranking.
+                b.NewSystem();
+                var fresh=new Universe(2,seed,0,1,b.O);
+                Check(b.History.Count==0&&b.U.Log.SequenceEqual(fresh.Log)&&b.U.Book.Notes.SequenceEqual(fresh.Book.Notes),"stale logs");
+                Check(b.U.Counts.Total.SequenceEqual(fresh.Counts.Total)&&b.U.Book.Used==0,"old stats after manual reset");
+                b.U.Advance(8/Flight.YEAR,true);
+                Checkpoint.Save(b,path);
+                Check(Checkpoint.Load(a,path)&&a.U.Book.Used==1&&a.U.Book.Number[0]==1&&a.U.Counts.Total[EventCounts.DEATH]==1,"duplicate civilization after save");
+                Equal(a,b,path);
+            }
             Console.WriteLine("Mode {0}, {1} years, {2} bytes, {3} points",mode,b.U.YearText,new FileInfo(path).Length,b.U.Count);
         }
     }

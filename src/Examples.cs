@@ -100,7 +100,7 @@ namespace Trisolar
             if(!Live.Ended(O))return;
             EndSample();Archive();
             O.Seed=O.Mode==3?NextEventSeed(O.Seed):1+(O.Seed%10000000);
-            NewSystem(SystemStart.AfterEnd);
+            NewSystem(successor:true);
         }
         void Evolve(double seconds)
         {

@@ -354,8 +354,9 @@ public final class Control extends Activity {
         button(views,"预览终结特写",false,()->{world.example(8,false);world.previewFocus=true;update=0;});
         button(views,"回到实况",false,()->{world.example(-1,false);update=0;});
         button(row(panel),"生成新星系",false,()->{World.selection++;prefs.edit().remove("rows").remove("custom").apply();SkyService.sessionChanged();refresh();select(2);});
+        hint(en?"Generating a system or restarting with new initial values clears the ranking, logs and counts.":"生成新星系或修改初值重开，两个编号从 01 开始，清空排行、日志和统计。");
         lab();
-        hint("仅保存设置。每次启动从第 0 年、第 1 号文明开始。本次运行内自动换星系时编号递增，熄屏暂停。");
+        hint("仅保存设置。每次启动从第 0 年开始。终局后换代保留记录，熄屏暂停。");
     }
     void seedEditor(){
         LinearLayout box=column();box.setPadding(dp(12),0,dp(12),0);

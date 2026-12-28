@@ -74,9 +74,13 @@ class EventCheck {
                 Check(scene.Live.Counts.Total.Sum()==0&&scene.Live.Counts.Current.Sum()==0,"clear from preview");
                 scene.Live.Advance(.0001);Check(scene.Live.Counts.Total.Sum()==0,"continuation after reset");
                 scene.Live.Advance(5.1);
-                long a=scene.Live.Counts.Total[EventCounts.TRIPLE];scene.NewSystem();
-                Check(scene.Live.Counts.SystemNumber==1&&scene.Live.Civilization==1,"manual reset of both numbers");
-                Check(a>0&&scene.Live.Counts.Total[EventCounts.TRIPLE]==a&&scene.Live.Counts.Current[EventCounts.TRIPLE]==0,"manual");
+                var previous=scene.Live;
+                Check(previous.Counts.Total[EventCounts.TRIPLE]>0&&previous.Book.Used>0&&scene.History.Count>0,"prior run retained after rollover");
+                scene.NewSystem();
+                var fresh=scene.Live;
+                Check(fresh.Counts.SystemNumber==1&&fresh.Civilization==1&&fresh.Time==0,"manual reset of both numbers");
+                Check(fresh.Book.Used==0&&fresh.Book!=previous.Book&&scene.History.Count==0,"manual reset of ranking and past log");
+                Check(fresh.Counts.Total.SequenceEqual(fresh.Counts.Current)&&fresh.Counts.Total[EventCounts.TRIPLE]==0,"manual reset of totals");
             }
             Console.WriteLine("PASS 40 counters, 7 systems, physical events, speed, previews, rollover, reset");return 0;
         }catch(Exception ex){Console.WriteLine(ex);return 1;}

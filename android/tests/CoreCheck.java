@@ -262,7 +262,10 @@ class CoreCheck {
         Orbit last=null;int system=0;
         for(int seed:Seeds.SERIES){
             Orbit o=new Orbit(new FileInputStream(file),3,seed,0,last==null?1:last.serial+1);
-            if(last!=null)o.counts.Inherit(last.counts,true);
+            if(last!=null){
+                o.inherit(last);
+                verify(o.book==last.book,"keep ranking and log on rollover");
+            }
             verify(o.counts.SystemNumber==++system&&o.serial==(last==null?1:last.serial+1),"rollover numbers");
             for(int i=0;i<3000&&!o.gone;i++){
                 if(o.f.Active)o.encounter(.1);else o.advance(.04);
@@ -273,9 +276,9 @@ class CoreCheck {
         }
         verify(last.counts.Total[EventCounts.REBIRTH]==0&&last.counts.Total[EventCounts.HOT]>0&&last.counts.Total[EventCounts.PART]>0&&last.counts.Total[EventCounts.EAT]>0,"carry");
         Orbit fresh=new Orbit(new FileInputStream(file),3,Seeds.SERIES[0],0,1);
-        fresh.counts.Inherit(last.counts,false);
         verify(fresh.counts.SystemNumber==1&&fresh.serial==1&&fresh.time==0,"manual reset");
-        verify(fresh.counts.Total[EventCounts.HOT]==last.counts.Total[EventCounts.HOT],"manual reset keeps totals");
+        verify(last.book.Used>0&&fresh.book!=last.book&&fresh.book.Used==0,"manual reset discards prior ranking and log");
+        verify(Arrays.equals(fresh.counts.Total,fresh.counts.Current)&&fresh.counts.Total[EventCounts.HOT]==0,"only opening events count after reset");
         EventCounts tally=last.counts;tally.Sky(2,1,1);tally.Clear();tally.Sky(2,1,1);
         verify(tally.SystemNumber==7&&tally.systemLabel(false).equals("第 07 号星系"),"system number after clear");
         for(long n:tally.Total)verify(n==0,"mid-event reset");

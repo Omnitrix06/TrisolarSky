@@ -63,9 +63,7 @@ final class World {
             int first=successor?now.serial+1:1;
             Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):demo>=10?1:0);
             if(run)evolution(next);
-            if(now!=null&&(owner||successor)){
-                next.counts.Inherit(now.counts,successor);next.book=now.book;
-            }
+            if(successor)next.inherit(now);
             if(owner){
                 next.note(next.counts.systemLabel(false)+" · "+(next.custom?"自定义":"种子 "+seed));history=next.book;waiting=false;
                 stats=next.counts;

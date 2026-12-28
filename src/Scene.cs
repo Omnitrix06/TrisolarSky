@@ -76,16 +76,15 @@ namespace Trisolar
         public int QuickHit(double x,double y){return hud.QuickHit(x,y,O,QuickPage);}
         bool ObserveHud {get{return !O.Clean&&focus<1&&(!O.Minimal||(Example>=0&&Split==null&&focus==0));}}
         public Universe Live {get{return Example<0?U:live;}}
-        public enum SystemStart { Manual, FreshSlot, AfterEnd }
-        public void NewSystem(SystemStart start=SystemStart.Manual){
+        public void NewSystem(bool successor=false){
             QuickPage=0;EndSample();Split=null;fade=1;waiting=0;
             var old=U;
-            bool successor=start==SystemStart.AfterEnd;
             int firstCivilization=successor?old.Civilization+1:1;
             U=new Universe(O.Mode==3?2:O.Mode,O.Seed,0,firstCivilization,O,old==null?null:old.Track);
-            if(start==SystemStart.FreshSlot)History.Clear();
-            else if(old!=null){
-                U.Counts.Inherit(old.Counts,successor);U.Book=old.Book;
+            // A manual restart has the same empty history as a new save.
+            if(!successor)History.Clear();
+            else{
+                U.Counts.Inherit(old.Counts);U.Book=old.Book;
                 U.Book.Note(U.Counts.SystemLabel(false)+" · "+(U.Custom?"自定义":"种子 "+U.Seed)+" · 第 "+U.Civilization+" 号文明");
             }
             extent=Framing();

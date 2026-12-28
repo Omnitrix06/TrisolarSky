@@ -27,8 +27,8 @@ final class EventCounts
     String systemLabel(boolean en){
         return (en?"System ":"第 ")+(SystemNumber<10?"0":"")+SystemNumber+(en?"":" 号星系");
     }
-    void Inherit(EventCounts old,boolean successor){
-        SystemNumber=successor?old.SystemNumber+1:1;
+    void Inherit(EventCounts old){
+        SystemNumber=old.SystemNumber+1;
         for(int i=0;i<Total.length;i++)Total[i]+=old.Total[i];
     }
     void Clear(){

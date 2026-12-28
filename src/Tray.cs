@@ -299,7 +299,8 @@ namespace Trisolar
             var pause=Add(items,"暂停演算",TogglePause);
             updates.Add(()=>pause.Text=paused?"继续演算":"暂停演算");
             Add(items,"纯净模式",()=>o.Clean=!o.Clean,()=>o.Clean);
-            Add(items,"生成新星系",()=>{o.Custom=false;o.Elements="";NewUniverse(o.Mode,o.Mode==3?Scene.NextEventSeed(o.Seed):new Random().Next(2,9999999));});
+            var generate=Add(items,"生成新星系",()=>{o.Custom=false;o.Elements="";NewUniverse(o.Mode,o.Mode==3?Scene.NextEventSeed(o.Seed):new Random().Next(2,9999999));});
+            updates.Add(()=>generate.ToolTipText=o.English?"Restarts this run and clears its ranking, logs and counts.":"从第 0 年重开，清空当前组合的排行、日志和统计。");
             items.Add(new ToolStripSeparator());
             Choices(items,"轨道模式",new[]{"双星伴行","八字轨道","混沌三体","纪元变迁  ·  精选初值"},()=>o.Mode,SetMode);
             Choices(items,"时间流速",Array.ConvertAll(Speeds,n=>n<.01?"慢放  ·  0.002 ×":n+" ×"),()=>Array.IndexOf(Speeds,o.Speed),n=>o.Speed=Speeds[n]);

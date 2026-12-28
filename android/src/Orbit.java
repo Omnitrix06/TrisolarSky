@@ -133,6 +133,10 @@ final class Orbit {
         head=(head+1)%CAP;count=min(CAP,count+1);
     }
     Chronicle book=new Chronicle();
+    void inherit(Orbit old){
+        counts.Inherit(old.counts);
+        book=old.book;
+    }
     boolean eco,custom;
     double sterile,passLeft;
     String state(){

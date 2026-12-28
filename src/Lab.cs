@@ -128,7 +128,7 @@ sealed partial class Wallpaper {
             ranking=Txt("",592,404,369,141);
             Txt(L("在「演化」中开启退出续演，可保留排行。","Enable Resume on launch to keep the ranking."),592,548,370,37);
             Btn(L("返回实况","Return to live"),22,598,149,()=>app.SelectSample(-1,false));
-            Txt(L("改初值或光度后将重开星系","Changes to seed or light restart the run"),185,600,380,28);
+            Txt(L("重开或改初值、光度会清空排行、日志和统计","Restarts and initial value edits clear all run records"),185,600,380,28);
             Btn(L("取消","Cancel"),592,595,170,Close);
             var ok=Btn(L("应用设置","Apply"),774,595,183,()=>Apply(false));ok.BackColor=Color.FromArgb(25,91,111);
             timer.Tick+=delegate{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshValues();};timer.Start();RefreshValues();
