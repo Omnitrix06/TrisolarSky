@@ -94,9 +94,10 @@ sealed partial class Wallpaper {
             };
             mass.SelectedIndexChanged+=delegate{seed.Text=DefaultRows();hint();};
             custom.CheckedChanged+=delegate{hint();};hint();
-            Btn(L("载入当前初值","Base seed"),22,372,127,()=>seed.Text=DefaultRows());
-            Btn(L("复制种子","Copy"),157,372,120,()=>{try{Clipboard.SetText(seed.Text);}catch{System.Media.SystemSounds.Beep.Play();}});
-            Btn(L("粘贴种子","Paste"),285,372,120,()=>{try{seed.Text=Clipboard.GetText();custom.Checked=true;}catch{System.Media.SystemSounds.Beep.Play();}});
+            var spatial=Btn(L("三维摆放","3D editor"),22,372,105,EditSpace);spatial.BackColor=Color.FromArgb(25,91,111);spatial.ForeColor=cyan;
+            Btn(L("载入初值","Base seed"),133,372,99,()=>seed.Text=DefaultRows());
+            Btn(L("复制种子","Copy"),238,372,82,()=>{try{Clipboard.SetText(seed.Text);}catch{System.Media.SystemSounds.Beep.Play();}});
+            Btn(L("粘贴种子","Paste"),326,372,82,()=>{try{seed.Text=Clipboard.GetText();custom.Checked=true;}catch{System.Media.SystemSounds.Beep.Play();}});
             Btn(L("重开当前星系","Restart now"),413,372,140,()=>Apply(true));
             Txt(L("近掠演算   /   独立预览，结束后回实况","Close encounters   /   Preview only"),22,427,550,28,true);
             string[] names=opt.English?new[]{"Survival","Stripping","Engulfment","Disruption"}:new[]{"完整幸存","部分剥离","恒星吞噬","潮汐解体"};
@@ -132,6 +133,18 @@ sealed partial class Wallpaper {
             Btn(L("取消","Cancel"),592,595,170,Close);
             var ok=Btn(L("应用设置","Apply"),774,595,183,()=>Apply(false));ok.BackColor=Color.FromArgb(25,91,111);
             timer.Tick+=delegate{if(Visible&&WindowState!=FormWindowState.Minimized)RefreshValues();};timer.Start();RefreshValues();
+        }
+        void EditSpace(){
+            if(Elements.Values(seed.Text)==null){
+                MessageBox.Show(this,L("初值格式有误，请检查每行的七个数或先载入初值。","Check all 28 values or load the base seed first."));return;
+            }
+            var setup=new Options{Mode=opt.Mode,English=opt.English,EvolutionMode=opt.EvolutionMode,
+                EscapeAU=(double)range.Value,Cage=cage.Checked,ContinueAfterDeath=opt.ContinueAfterDeath,
+                LightA=(double)a.Value,LightB=(double)b.Value,LightC=(double)c.Value};
+            using(var dialog=new OrbitEditor(seed.Text,setup)){
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                seed.Text=dialog.Result;custom.Checked=true;
+            }
         }
         string DefaultRows(){
             var u=app.surface.World.Live;

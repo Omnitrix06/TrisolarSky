@@ -25,6 +25,7 @@ public final class Control extends Activity {
     int page,body=3,compact;
     long last,update;
     LayoutEditor editor;
+    OrbitEditor spatial;
     // Keep API 33 types out of the activity's fields on Android 12.
     Runnable detachBack;
     boolean saving;
@@ -122,6 +123,7 @@ public final class Control extends Activity {
     }
     void clearLayoutBack(){if(detachBack!=null){detachBack.run();detachBack=null;}}
     @Override public void onStop(){
+        if(spatial!=null){spatial.dismiss();spatial=null;}
         clearLayoutBack();super.onStop();if(art!=null)art.close();world=null;art=null;editor=null;
         setContentView(new View(this));panel=null;scroll=null;preview=null;status=null;tabs=null;shown=null;
     }
@@ -378,6 +380,12 @@ public final class Control extends Activity {
     }
     void lab(){
         title("演算实验室  /  Orbit Lab");
+        button(row(panel),get("english",0)==1?"3D placement":"三维摆放",true,()->{
+            String rows=get("custom",0)==1?prefs.getString("rows",null):null;
+            if(rows==null)rows=world.create(world.mode,world.demo<0?world.now.seed:world.live.seed,0,false).elements();
+            spatial=new OrbitEditor(this,rows);
+            spatial.setOnDismissListener(d->spatial=null);spatial.show();
+        });
         button(row(panel),get("custom",0)==0?"编辑文明种子":"自定义初值已开启 · 编辑或恢复",false,this::seedEditor);
         toggle(get("english",0)==1?"Manual restart":"终局后手动重启","manual",0);
         if(get("evolution",get("cage",0)==1?2:0)==Evolution.Loop)toggle("引力牢笼 · 人为反射边界","cage",0);

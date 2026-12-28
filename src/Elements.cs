@@ -5,16 +5,26 @@ namespace Trisolar {
 static class Elements {
     // Four rows: mass in solar or Earth masses, barycentric AU and km/s.
     static readonly char[] sep={' ',',',';','\t','\r','\n'};
-    public static bool Read(string text,Flight f){
-        if(string.IsNullOrEmpty(text))return false;
+    internal static double[] Values(string text){
+        if(string.IsNullOrEmpty(text))return null;
         string[] fields=text.Split(sep,StringSplitOptions.RemoveEmptyEntries);
-        if(fields.Length!=28)return false;
+        if(fields.Length!=28)return null;
+        var values=new double[28];
+        for(int i=0;i<28;i++){
+            double v;
+            if(!double.TryParse(fields[i],NumberStyles.Float,CultureInfo.InvariantCulture,out v)||!(Math.Abs(v)<=500))return null;
+            if(i%7==0&&(v<.08||v>10))return null;
+            values[i]=v;
+        }
+        return values;
+    }
+    public static bool Read(string text,Flight f){
+        var values=Values(text);
+        if(values==null)return false;
         var tmp=new Flight();
         for(int i=0;i<28;i++){
-            double v;int j=i/7,k=i%7;
-            if(!double.TryParse(fields[i],NumberStyles.Float,CultureInfo.InvariantCulture,out v)||!(Math.Abs(v)<=500))return false;
+            double v=values[i];int j=i/7,k=i%7;
             if(k==0){
-                if(v<.08||v>10)return false;
                 tmp.M[j]=v*(j==3?Flight.EARTH:1);
             }else if(k<=3)tmp.P[3*j+k-1]=v/Flight.AU;
             else tmp.V[3*j+k-4]=v*Flight.T/Flight.KM;

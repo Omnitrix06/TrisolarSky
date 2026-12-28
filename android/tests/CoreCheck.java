@@ -108,6 +108,20 @@ class CoreCheck {
         ranking.Finish(2,2,182.625,"heat",36.525);ranking.Finish(1,1,365.25,"cold",91.3125);
         verify("1.00 年 / 0.25 年".equals(ranking.durations(0,false))&&"0.50 yr / 0.10 yr".equals(ranking.durations(1,true)),"ranking years");
         file=args[0];
+        for(int q=0;q<3;q++){
+            SeedSpace space=SeedSpace.exchange(new FileInputStream(file));space.plane=q;
+            double[] before=new double[2],after=new double[2];double depth=space.row[22+space.h()];
+            space.project(space.row,22,before);space.move(.2,-.35);space.project(space.row,22,after);
+            verify(Math.abs(after[0]-before[0]-.2)<1e-10&&Math.abs(after[1]-before[1]+.35)<1e-10&&space.row[22+space.h()]==depth,"3D drag");
+        }
+        SeedSpace draft=SeedSpace.exchange(new FileInputStream(file));
+        Orbit sample=new Orbit(new FileInputStream(file),0,1,0,1,draft.text(),null,1);
+        sample.f.Path.Configure(Evolution.Novel);
+        SeedSpace.Trial trial=new SeedSpace.Trial(sample,draft,true);
+        while(!trial.done())trial.step();
+        System.out.println("Orbit trial: "+trial.transfer+" ("+trial.count+" points)");
+        verify(trial.transfer.startsWith("γ → α")&&sample.time*Flight.YEAR>=12,"3D preview");
+        System.arraycopy(draft.row,1,draft.row,22,3);verify(!Orbit.parse(draft.text(),new Flight()),"overlap in draft");
         Orbit winter=new Orbit(new FileInputStream(file),2,23,0,1,null,null,1);
         winter.f.Path.Configure(Evolution.Novel);
         winter.advance(6/Flight.YEAR);

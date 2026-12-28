@@ -5,7 +5,7 @@ $local=Join-Path $env:LOCALAPPDATA 'TrisolarBuild'
 if(!$Jdk){$Jdk="$local\jdk"}
 $out=Join-Path $local 'output19'
 & "$android\build.ps1" -Jdk $Jdk -AssetsOnly
-$ui='Control','LayoutEditor','SkyPaint','SkyService','World'
+$ui='Control','LayoutEditor','OrbitEditor','SkyPaint','SkyService','World'
 $sources=Get-ChildItem -LiteralPath "$android\src" -Filter '*.java' |
     Where-Object {$_.BaseName -notin $ui} | ForEach-Object {$_.FullName}
 & "$Jdk\bin\javac.exe" -J-XX:ActiveProcessorCount=4 -encoding UTF-8 --release 8 -d "$out\checks" @sources "$out\gen\Seeds.java" "$PSScriptRoot\CoreCheck.java"
