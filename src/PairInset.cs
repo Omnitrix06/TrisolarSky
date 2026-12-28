@@ -31,6 +31,8 @@ namespace Trisolar {
         readonly Window[] windows={new Window(),new Window()};
         readonly Layer[] dots=new Layer[4],tags=new Layer[4];
         readonly double[] levels=new double[3];
+        readonly int[] starStyles=new int[3];
+        readonly int[] tagKind=new int[4];
         Bitmap leadInk;
         int[] diskPixels;
         long planetStamp;
@@ -85,18 +87,33 @@ namespace Trisolar {
             }
             bool mark=i==3&&r<=1;
             double level=i==3?0:PairTracker.Surface(f,i);
-            if(dots[i]==null||(i==3?mark!=markerDot||!mark&&(ms<planetStamp||ms-planetStamp>=66):levels[i]!=level)){
+            bool small=r<=8;
+            int style=(small?1:0)+(scene.O.Halos?2:0);
+            if(dots[i]==null||(i==3?mark!=markerDot||!mark&&(ms<planetStamp||ms-planetStamp>=66):levels[i]!=level||starStyles[i]!=style)){
                 if(dots[i]==null)dots[i]=new Layer(PairTracker.Size,PairTracker.Size,1);
                 if(diskPixels==null)diskPixels=new int[PairTracker.Size*PairTracker.Size];
-                if(i==3){markerDot=mark;planetStamp=ms;}else levels[i]=level;
-                pair.Disc(diskPixels,scene.O.BodyColor(i).ToArgb(),mark?1:level,i==3&&!mark);
+                int rgb=scene.O.BodyColor(i).ToArgb();
+                if(i==3){
+                    markerDot=mark;planetStamp=ms;
+                    pair.Disc(diskPixels,rgb,mark?1:level,!mark);
+                }else{
+                    levels[i]=level;starStyles[i]=style;
+                    pair.Star(diskPixels,rgb,level,i,small,scene.O.Halos);
+                }
                 dots[i].SetPixels(diskPixels);
             }
             float pixels=mark?Math.Max(1.55f*k,1.35f):i==3?r*k:Math.Max(r*k,Math.Max(1.55f,1.92f*k));
+            if(i!=3)pixels*=(float)PairTracker.StarExtent(small);
             dots[i].Place(x-pixels,y-pixels,alpha,2*pixels/PairTracker.Size);
         }
         void Tag(int i,float left,float top,float k,float z,float alpha){
-            if(tags[i]==null)MakeTag(i);
+            int kind=pair.Pin[i]?pair.Label[i]:-1;
+            if(tags[i]==null||tagKind[i]!=kind)MakeTag(i,kind);
+            if(kind>=0){
+                float x=(kind&1)==0?70:14,y=kind<2?42:16;
+                tags[i].Place(left+((float)pair.X[i]-x)*k,top+((float)pair.Y[i]-y)*k,alpha,z*.5f);
+                return;
+            }
             float tx=PairTracker.AnchorX(pair.Label[i]),ty=PairTracker.AnchorY(pair.Label[i]);
             float dx=tx-(float)pair.X[i],dy=ty-(float)pair.Y[i];
             float len=(float)Math.Sqrt(dx*dx+dy*dy);
@@ -112,12 +129,25 @@ namespace Trisolar {
                     Composition.Current.Stroke(leadInk,x,y,dx*u,dy*u,thick,alpha*.54f);
                 }else GL.Leader(x,y,dx*u,dy*u,thick,alpha*.6f);
             }
-            tags[i].At(left+tx*k,top+ty*k,alpha,z);
+            tags[i].At(left+tx*k,top+ty*k,alpha,z*.5f);
         }
-        void MakeTag(int i){
-            tags[i]=new Layer(48,28,scale);
-            tags[i].Redraw(g=>Label(g,i==3&&fragments?(pairEnglish?"Debris":"碎片"):Body(i,pairEnglish),24,14,i==3?(pairEnglish?13:15):20,
-                i==3?"Microsoft YaHei UI":"Segoe UI",i==3?planetInk:Hues[i],248));
+        void MakeTag(int i,int kind){
+            tagKind[i]=kind;
+            if(tags[i]==null)tags[i]=new Layer(84,58,scale*2);
+            tags[i].Redraw(g=>{
+                Color ink=i==3?planetInk:Hues[i];
+                float x=42,y=29;
+                if(kind>=0){
+                    int sx=(kind&1)==0?-1:1,sy=kind<2?-1:1;
+                    x=42-28*sx;y=29-13*sy;
+                    float arm=PairTracker.Shelf(i)*sx;
+                    Locator(g,x,y,PairTracker.Ring,sx*PairTracker.Bend,sy*PairTracker.Bend,arm,Color.FromArgb(165,ink));
+                    x+=sx*PairTracker.Bend+arm*.5f;y+=sy*PairTracker.Bend-PairTracker.Rise(i);
+                    ink=Ice;
+                }
+                string name=i==3&&fragments?(pairEnglish?"Debris":"碎片"):Body(i,pairEnglish);
+                Label(g,name,x,y,i==3?(pairEnglish?13:14):18,i==3?"Microsoft YaHei UI":"Segoe UI",ink,231);
+            });
         }
         internal void ClosePair(Scene scene,V[] pos,long ticks,float fade,bool live){
             Options o=scene.O;

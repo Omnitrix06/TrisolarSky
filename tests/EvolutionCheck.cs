@@ -14,6 +14,24 @@ class EvolutionCheck {
     }
     [STAThread] static void Main(){
         Surface.SetProcessDPIAware();
+        var policy=Setup(23);
+        Check(policy.ContinueAfterDeath,"default continues");
+        using(var sc=new Scene(800,450,policy)){
+            var first=sc.U;
+            first.Advance(8/Flight.YEAR,true);
+            Check(first.Dead&&!first.Escape&&!first.Ended(policy)&&first.Book.Used==1,"death is not planet loss");
+            double t=first.Time;
+            policy.ContinueAfterDeath=false;policy.Manual=true;
+            sc.Advance(2,false);
+            Check(sc.Waiting&&sc.U==first&&sc.U.Time==t,"manual hold after death");
+            policy.ContinueAfterDeath=true;sc.ConfigureEvolution();
+            sc.Advance((8/Flight.YEAR-t)/Universe.Rate,false);
+            Check(!sc.Waiting&&sc.U==first&&first.Civilization==2&&!first.Dead,"same planet rebirth");
+            policy.ContinueAfterDeath=false;policy.Manual=false;
+            sc.NewSystem();var prior=sc.U;prior.Advance(8/Flight.YEAR,true);
+            sc.Advance(.55,false);
+            Check(sc.U!=prior&&sc.U.Seed==24&&sc.U.Civilization==2&&sc.U.Time==0,"automatic next system after loss");
+        }
         var old=Start(3,Evolution.Loop);
         var run=Start(3,Evolution.Novel);
         var natural=Start(3,Evolution.Natural);

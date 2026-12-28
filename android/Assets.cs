@@ -33,7 +33,10 @@ static class Assets {
             }
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
         var curated=new int[7];for(int i=0;i<7;i++)curated[i]=Scene.NextEventSeed(i==0?0:curated[i-1]);
+        var guides=Enumerable.Range(0,6).Select(i=>string.Join("\\n\\n",ModeGuide.Lines(i%3,i>=3,true)
+            .Select(row=>row.Replace("|","\\n"))));
         File.WriteAllText(Path.Combine(root,"gen/Seeds.java"),"package app.trisolar.sky; final class Seeds {"+
+          "static String guide(int page){return new String[]{"+string.Join(",",guides.Select(x=>"\""+x+"\""))+"}[page];}"+
           "static final int[] ALL={"+string.Join(",",seeds)+"}, SERIES={"+string.Join(",",curated)+"}, ID={"+string.Join(",",orbit.Select(x=>x.Seed))+"};"+
           "static final double[] START={"+string.Join(",",orbit.Select(x=>x.Start))+"}, SPEED={"+string.Join(",",orbit.Select(x=>x.Speed))+"};"+
           "static final String[] TITLE={"+string.Join(",",orbit.Select(x=>"\""+x.Title+"\""))+"};}");

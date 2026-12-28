@@ -48,6 +48,23 @@ namespace Trisolar
                     ui.Save("work/control"+i+".png",ImageFormat.Png);
                 }
             }
+            for(int page=0;page<3;page++)using(var help=desk.Guide(page)){
+                help.Opacity=0;help.Show();Application.DoEvents();
+                using(var ui=new Bitmap(help.Width,help.Height)){
+                    help.DrawToBitmap(ui,new Rectangle(Point.Empty,help.Size));
+                    ui.Save("work/guide"+page+".png",ImageFormat.Png);
+                }
+                help.Close();Verify(scene.U==sim&&sim.Time==t,"guide changed the live system");
+            }
+            var resume=Find<CheckBox>(desk,"下次启动续演");
+            Verify(!resume.Checked&&!o.ResumeEvolution,"resume default");
+            o.ResumeEvolution=true;desk.Sync();
+            Verify(resume.Checked&&Find<Button>(desk,"模式存档   ›").Visible,"mode saves visible");
+            using(var ui=new Bitmap(desk.Width,desk.Height)){
+                desk.DrawToBitmap(ui,new Rectangle(Point.Empty,desk.Size));
+                ui.Save("work/resume-settings.png",ImageFormat.Png);
+            }
+            o.ResumeEvolution=false;desk.Sync();
             var inset=Find<CheckBox>(desk,"近星观测窗");
             Verify(inset.Checked&&o.PairInset,"close pair default");
             inset.Checked=false;Verify(!o.PairInset&&o.SpeedBars,"independent inset toggle");

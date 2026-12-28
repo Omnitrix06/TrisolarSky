@@ -32,7 +32,7 @@ final class SkyPaint {
     final PairLabel[] insetLabels={new PairLabel(),new PairLabel()};
     final Bitmap[] discs=new Bitmap[4];
     final double[] levels=new double[3];
-    final int[] discRGB=new int[4];
+    final int[] discRGB=new int[4],starStyles=new int[3];
     int[] discPixels;
     float[] insetStars;
     long planetStamp;
@@ -62,12 +62,13 @@ final class SkyPaint {
     long nextField;
     String legend="";
     float focus,panX,panY,lens;
+    boolean closeupActive;
     final float[] wideX=new float[4],wideY=new float[4];
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
-    int ageKey,ageSerial,temperatureTenth;
-    String clock,date,weekday,age,temp,stage,era,banner;
+    int ageKey,ageSerial,systemKey,temperatureTenth;
+    String clock,date,weekday,age,systemAge,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
         configure();
@@ -138,7 +139,7 @@ final class SkyPaint {
             width[j]=world.get("width"+j,100);luma[j]=world.get("luma"+j,100);
             hue[j]=world.get("hue"+j,bodies[j]);fade[j]=world.get("fade"+j,100);
         }
-        labels=-1;age=temp=null;binTime=Double.NaN;
+        labels=-1;age=systemAge=temp=null;binTime=Double.NaN;
     }
     InputStream open(int i)throws IOException{
         if(i<2&&detail==0)return world.context.getAssets().open("dim"+i+".png");
@@ -270,7 +271,8 @@ final class SkyPaint {
         }
     }
     void track(Orbit o){
-        focus=(endFocus||world.previewFocus)&&show(15)?o.focus():0;
+        closeupActive=(endFocus||world.previewFocus)&&show(15)&&o.inCloseup();
+        focus=closeupActive?o.focus():0;
         lens=1;panX=panY=0;
         if(focus<=0){if(o.debris==null||!show(15))releaseGlobe();return;}
         for(int j=0;j<4;j++){
@@ -387,10 +389,10 @@ final class SkyPaint {
         if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
-        if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&focus==0)
+        if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&!closeupActive)
             closePair(c,o,ms);
         else pair.Clear();
-        if(o.gone&&world.demo<0&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+        if(world.ended()&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
     }
     static final String[] CN_PAIR={"静止","靠近","远离","投影遮掩","相撞","近掠","吞噬","解体","残余行星"};
     static final String[] EN_PAIR={"Still","Closing","Receding","Overlap","Contact","Flyby","Consumed","Disrupted","Remnant"};
@@ -422,16 +424,24 @@ final class SkyPaint {
         }
         boolean dot=i==3&&r<=1;
         double level=i==3?0:PairTracker.Surface(o.f,i);
-        if(discs[i]==null||discRGB[i]!=bodies[i]||(i==3?dot!=pin||!dot&&(ms-planetStamp>=66||ms<planetStamp):levels[i]!=level)){
+        boolean small=r<=8;
+        int style=(small?1:0)+(show(13)?2:0);
+        if(discs[i]==null||discRGB[i]!=bodies[i]||(i==3?dot!=pin||!dot&&(ms-planetStamp>=66||ms<planetStamp):levels[i]!=level||starStyles[i]!=style)){
             int n=PairTracker.Size;
             if(discs[i]==null)discs[i]=Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888);
             if(discPixels==null)discPixels=new int[n*n];
-            if(i==3){pin=dot;planetStamp=ms;}else levels[i]=level;
+            if(i==3){
+                pin=dot;planetStamp=ms;
+                pair.Disc(discPixels,bodies[i],dot?1:level,!dot);
+            }else{
+                levels[i]=level;starStyles[i]=style;
+                pair.Star(discPixels,bodies[i],level,i,small,show(13));
+            }
             discRGB[i]=bodies[i];
-            pair.Disc(discPixels,bodies[i],dot?1:level,i==3&&!dot);
             discs[i].setPixels(discPixels,0,n,0,0,n,n);
         }
         r=dot?max(1.55f,1.35f/k):i==3?r:max(r,max(1.92f,1.55f/k));
+        if(i!=3)r*=PairTracker.StarExtent(small);
         box.set(u-r,v-r,u+r,v+r);paint.setAlpha(a);c.drawBitmap(discs[i],null,box,paint);
     }
     void closePair(Canvas c,Orbit o,long ms){
@@ -478,6 +488,19 @@ final class SkyPaint {
             for(int j=0;j<g.Count;j++){
                 int i=pair.Order[j];
                 if(i==3&&o.f.Consumed)continue;
+                if(pair.Pin[i]){
+                    float px=(float)pair.X[i],py=(float)pair.Y[i];
+                    int sx=(pair.Label[i]&1)==0?-1:1,sy=pair.Label[i]<2?-1:1;
+                    float edge=PairTracker.Ring*.7071068f,arm=sx*PairTracker.Shelf(i);
+                    float elbowX=px+sx*PairTracker.Bend,elbowY=py+sy*PairTracker.Bend;
+                    tint(bodies[i],a*65/100);paint.setStrokeWidth(1);paint.setStyle(Paint.Style.STROKE);
+                    c.drawCircle(px,py,PairTracker.Ring,paint);
+                    c.drawLine(px+sx*edge,py+sy*edge,elbowX,elbowY,paint);
+                    c.drawLine(elbowX,elbowY,elbowX+arm,elbowY,paint);
+                    paint.setStyle(Paint.Style.FILL);tint(ICE,a*91/100);paint.setTextSize(i==3?(en?13:14):18);
+                    c.drawText(name(i),elbowX+arm*.5f,elbowY-PairTracker.Rise(i)+5,paint);
+                    continue;
+                }
                 float tx=PairTracker.AnchorX(pair.Label[i]),ty=PairTracker.AnchorY(pair.Label[i]);
                 float dx=tx-(float)pair.X[i],dy=ty-(float)pair.Y[i];
                 float len=(float)hypot(dx,dy),end=i==3?19:10,start=(float)pair.R[i]+4;
@@ -532,6 +555,10 @@ final class SkyPaint {
         }
         // The clock and temperature use independent display cadences.
         if(show(2)){
+            int elapsed=Orbit.durationKey(o.time/Flight.DAY);
+            if(systemAge==null||systemKey!=elapsed){
+                systemKey=elapsed;systemAge=(en?"System age   ":"星系已存在  ")+Orbit.durationText(elapsed,en);
+            }
             int key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
             if(age==null||ageSerial!=o.serial||ageKey!=key){
                 ageSerial=o.serial;ageKey=key;
@@ -565,7 +592,10 @@ final class SkyPaint {
             text(c,weekday,px[1],row,12*size,ICE,182);
             text(c,date,px[1],row+17*s*size,11.5f*size,ICE,178);
         }
-        if(show(2))text(c,age,px[2],py[2],.11f*scale[2],WHITE,158);
+        if(show(2)){
+            text(c,age,px[2],py[2],.11f*scale[2],WHITE,158);
+            text(c,systemAge,px[2],py[2]+.16f*s*scale[2],.105f*scale[2],ICE,170);
+        }
         if(compact)return;
         if(show(8))text(c,banner,px[3],py[3],.13f*scale[3],ICE,224);
         size=scale[4]*.01f;

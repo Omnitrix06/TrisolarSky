@@ -7,7 +7,7 @@ namespace Trisolar
         public double LocalTemperature,Air=1,Water=1,Damage,Progress;
         public ClimateGrid Grid;
         public int Dehydrations,Rehydrations,Extinctions;
-        // Presentation time only. It never enters the integrator or an old save.
+        // Presentation time only. It never enters the integrator.
         internal double EndSeconds=6;
         public string DeathCause="",State="生存繁衍";
         public string Level {get{return Progress<.8?"采集":Progress<2.2?"农耕":Progress<4.5?"工业":Progress<8?"信息":"星际";}}

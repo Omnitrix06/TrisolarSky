@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 namespace Trisolar {
-sealed class Flight {
+sealed partial class Flight {
     // G=1, 2.5 AU, solar masses, 19.85 million seconds per time unit.
     public const double AU=2.5,KM=149597870.7*AU,EARTH=3.00349e-6,SUN=695700/KM,
         T=19853739.2643, YEAR=T/31557600,DAY=86400/T,DT=1.0/1200, W=1.3512071919596578,B=1-2*W;

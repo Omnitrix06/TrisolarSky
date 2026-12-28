@@ -66,14 +66,17 @@ class ReadoutCheck {
                 Check(Field<int>(h,"lastTemperature")==423,"frozen reading on pause");
                 Check(Revision(h,"graph")==end,"paused redraw");
                 u.Time=1.20/Flight.YEAR;s.Frame(now.AddMilliseconds(2020));
+                Check(Field<long>(h,"lastSystemAge")==-120,"system years");
                 Check(Field<long>(h,"lastAge")==120&&u.AgeText=="1.20 年"&&u.Elapsed=="1.20 年","year precision");
                 int same=Revision(h,"summary");
                 u.Time=1.204/Flight.YEAR;s.Frame(now.AddMilliseconds(2030));
                 Check(Revision(h,"summary")==same,"unnecessary year repaint");
                 u.Time=1.256/Flight.YEAR;s.Frame(now.AddMilliseconds(2040));
                 Check(Field<long>(h,"lastAge")==126&&u.AgeText=="1.26 年","year rounding");
+                u.Dead=true;u.Time=1.30/Flight.YEAR;s.Frame(now.AddMilliseconds(2042));
+                Check(Field<long>(h,"lastAge")==-1&&Field<long>(h,"lastSystemAge")==-130,"active system after extinction");
                 s.World.Suspended=false;s.World.NewSystem();s.Frame(now.AddMilliseconds(2050));
-                Check(Field<long>(h,"lastAge")==0,"age survived restart");
+                Check(Field<long>(h,"lastAge")==0&&Field<long>(h,"lastSystemAge")==0,"age survived restart");
                 Check(Field<int>(h,"lastTemperature")==Math.Round(10*s.World.U.Temperature),"stale restart");
                 Console.WriteLine("{0}: speed 120/120, graph texture uploads {1}, temperature samples {2}/2s, years 1.20 -> 1.26",
                     s.Composed?"DComp":"GL",end-first,updates);

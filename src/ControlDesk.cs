@@ -269,12 +269,14 @@ namespace Trisolar
                 Universe u=sc.U;var path=u.F.Path;
                 string line=u.Escape||path.Ejected>=0?u.Status:path.Outside==0?"观测范围内":"远距跟踪中";
                 if(opt.English)line=u.Escape||path.Ejected>=0?(path.Ejected>=0?"Triple disrupted":Terms.Text(line)):path.Outside==0?"In range":"Tracking";
+                if(sc.Example<0&&!u.Escape&&u.Dead&&!opt.ContinueAfterDeath)line=opt.English?"Civilization lost":"文明毁灭 · 终局";
                 evolutionStatus.Text=(sc.Example>=0?(opt.English?"Preview":"预览"):(opt.English?"Live":"实况"))+"   ·   "+line+
                     (opt.English?"     Out ":"     越界 ")+path.Departures+(opt.English?"   Back ":"   返回 ")+path.Returns;
             }
             void EvolutionPage(Panel p){
                 bool en=opt.English;
-                Txt(p,en?"Evolution   /   Live system":"星系演化    /    切换策略保留当前轨道",0,0,404,26,Ink);
+                var titleLine=Txt(p,"",0,0,318,26,Ink);Explain(p,2,2);
+                updates.Add(()=>titleLine.Text=opt.ResumeEvolution?(en?"Evolution   /   Separate mode saves":"星系演化    /    各模式独立存档"):(en?"Evolution   /   Live system":"星系演化    /    切换策略保留当前轨道"));
                 ChoiceRow(p,34,en?new[]{"Novel","Natural","Loop"}:EvolutionNames,()=>opt.EvolutionMode,app.SetEvolution);
                 var desc=Txt(p,"",0,76,404,48,Accent,caption);
                 string[] tips=en?new[]{"Distant stars can return. Restart after a sustained escape from a bound pair.","Keep following the binary, escaping star and planet after breakup.","End at the observation radius. Only Loop allows a reflecting cage."}:
@@ -286,31 +288,42 @@ namespace Trisolar
                 updates.Add(()=>autoFit.Enabled=opt.View!=AutoFrame.CenteredZoom);
                 var fitHint=Txt(p,"",210,178,194,27,Soft,caption);
                 updates.Add(()=>fitHint.Text=opt.View==AutoFrame.CenteredZoom?(en?"Always on · zoom only":"居中缩放下始终开启"):opt.View==0?(en?"Fixed view stays locked":"固定视角下保持锁定"):opt.FitBodies?(en?"Pan first, then zoom out":"先平移，放不下再拉远"):(en?"↗ outward   ↘ inward":"屏外指示 ↗ 远离 ↘ 靠近"));
-                var range=Btn(p,"",0,215,404,36,app.ShowLab);
-                updates.Add(()=>range.Text=(en?"Observation radius":"观测半径")+"     "+opt.EscapeAU.ToString("F2")+" AU       /       "+(en?"Orbit Lab":"演算实验室"));
+                Toggle(p,en?"After loss: run on":"文明毁灭后继续演化",0,215,()=>opt.ContinueAfterDeath,v=>{
+                    opt.ContinueAfterDeath=v;
+                    if(app.surface!=null)app.surface.World.ConfigureEvolution();
+                });
+                var range=Btn(p,"",206,215,198,36,app.ShowLab);
+                range.Font=caption;
+                updates.Add(()=>range.Text=(en?"Radius   ":"观测半径   ")+opt.EscapeAU.ToString("F2")+" AU    ›");
                 evolutionStatus=Txt(p,"",0,259,404,32,Accent,caption);
                 updates.Add(()=>{if(app.surface!=null)EvolutionState(app.surface.World);});
-                Txt(p,en?"Replay    /    14 s each":"真实轨道预览    /    每段 14 秒",0,313,404,30,Ink,title);
+                Toggle(p,en?"Resume on launch":"下次启动续演",0,295,()=>opt.ResumeEvolution,app.SetResume);
+                var saves=Btn(p,en?"Mode saves   ›":"模式存档   ›",206,295,198,36,app.BrowseSlots);
+                var resumeHint=Txt(p,"",210,292,194,42,Soft,caption);
+                resumeHint.Text=en?"Fresh start on launch":"从第 0 年重新演算";
+                updates.Add(()=>{saves.Visible=opt.ResumeEvolution;resumeHint.Visible=!opt.ResumeEvolution;});
+                Txt(p,en?"Replay    /    14 s each":"真实轨道预览    /    每段 14 秒",0,342,404,27,Ink,title);
                 for(int j=0;j<3;j++){
                     int n=j;
-                    var b=Btn(p,en?new[]{"Return","New host","Breakup"}[n]:ExampleOrbit.Paths[n].Title,137*n,353,130,38,()=>{
+                    var b=Btn(p,en?new[]{"Return","New host","Breakup"}[n]:ExampleOrbit.Paths[n].Title,137*n,375,130,34,()=>{
                         app.SelectSample(ExampleOrbit.All.Length+n,false);
                         WindowState=FormWindowState.Minimized;
                     });
                     b.Font=caption;
                 }
-                Txt(p,en?"Isolated simulations. Return to live automatically.":"独立初值，按自然演化回放，结束后自动返回原实况。",0,399,404,30,Soft,caption);
+                Txt(p,en?"Isolated simulations. Return to live automatically.":"独立初值，按自然演化回放，结束后自动返回原实况。",0,411,404,30,Soft,caption);
                 Btn(p,en?"Back to live":"结束预览，回到实况",0,447,404,37,()=>app.SelectSample(-1,false));
             }
             void SystemPage(Panel p){
-                Txt(p,"轨道模式    切换模式会从第 1 号文明开始",0,0,404,21,Soft,caption);
+                var orbitTitle=Txt(p,"",0,0,318,21,Soft,caption);Explain(p,0,0);
+                updates.Add(()=>orbitTitle.Text=opt.ResumeEvolution?(opt.English?"Orbit    /    Continue or start fresh":"轨道模式    切换时可读档或新开"):Local("轨道模式    切换模式会从第 1 号文明开始"));
                 ChoiceRow(p,22,new[]{"双星伴行","八字轨道","混沌三体","纪元变迁"},()=>opt.Mode,app.SetMode);
                 var orbit=Txt(p,"",0,58,404,21,Accent,caption);
                 string[] descriptions={"两星互绕，蓝色行星环绕第三颗恒星，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，含红矮星近掠、恒星吞噬和白矮星潮汐解体。"};
                 updates.Add(()=>orbit.Text=opt.Custom?(opt.English?"Custom seed · select a preset to leave":"正在使用自定义初值，点击任一预设可退出。"):opt.English?new[]{"A planet orbits the distant third star.","Three stars on a figure-eight trajectory.","Changing hosts, scattering and close encounters.","Seven live systems including close passes."}[opt.Mode]:descriptions[opt.Mode]);
                 Txt(p,"时间流速     1× 约为每秒 49 个模拟日",0,81,404,22,Soft,caption);
                 ChoiceRow(p,104,Array.ConvertAll(Speeds,n=>n<.01?"慢放":n+"×"),()=>Array.IndexOf(Speeds,opt.Speed),i=>opt.Speed=Speeds[i]);
-                var camera=Txt(p,"观测视角",0,142,404,22,Soft,caption);
+                var camera=Txt(p,"观测视角",0,142,318,22,Soft,caption);Explain(p,142,1);
                 string[] cameraHints=opt.English?new[]{"Fixed center and scale","One turn in 150 s · auto framing","Pointer and auto framing","Orbit · fixed center, auto zoom"}:new[]{"锁定中心与比例，旧尾迹保持原位","约 150 秒转一圈，自动取景","随指针转动，自动取景","中心固定，缓慢环绕，自动缩放"};
                 updates.Add(()=>camera.Text=(opt.English?"Camera    ·    ":"观测视角    ·    ")+cameraHints[opt.View]);
                 ChoiceRow(p,165,Views,()=>opt.View,app.SetView);

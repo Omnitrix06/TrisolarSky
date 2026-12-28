@@ -11,9 +11,9 @@ sealed partial class Wallpaper {
         Present(lab);
     }
     void ResetAll(){
-        if(MessageBox.Show(lab,"恢复默认画面、演算和尾迹设置并重开星系？开机自启保持不变。\nReset appearance, motion and trails? Login settings are retained.","三体星轨",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(MessageBox.Show(lab,"恢复默认画面、演算和尾迹设置并重开星系？开机自启与续演开关保持不变。\nReset appearance, motion and trails? Login settings are retained.","三体星轨",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         if(editor!=null)editor.Close();if(desk!=null)desk.Close();
-        var defaults=new Options();defaults.InitTails();
+        var defaults=new Options{ResumeEvolution=o.ResumeEvolution};defaults.InitTails();
         foreach(var field in typeof(Options).GetFields())if(!field.IsStatic)field.SetValue(o,field.GetValue(defaults));
         NewUniverse(0,1);ApplyResolution(0);o.Save();lab.Close();
     }
@@ -124,9 +124,9 @@ sealed partial class Wallpaper {
                     if(picker.ShowDialog(this)==DialogResult.OK){solid=picker.Color.ToArgb()&0xffffff;applyColor=true;}
             });
             Btn(L("恢复出厂设置","Factory reset"),778,320,178,app.ResetAll);
-            Txt(L("本次文明排行   /   已终结","Completed civilizations"),592,370,370,28,true);
+            Txt(L("文明排行   /   生存年数","Completed civilizations"),592,370,370,28,true);
             ranking=Txt("",592,404,369,141);
-            Txt(L("仅保存偏好与主动指定的初值，退出清空排行。","Only options and explicit seeds are saved."),592,548,370,37);
+            Txt(L("在「演化」中开启退出续演，可保留排行。","Enable Resume on launch to keep the ranking."),592,548,370,37);
             Btn(L("返回实况","Return to live"),22,598,149,()=>app.SelectSample(-1,false));
             Txt(L("改初值或光度后将重开星系","Changes to seed or light restart the run"),185,600,380,28);
             Btn(L("取消","Cancel"),592,595,170,Close);
@@ -145,7 +145,7 @@ sealed partial class Wallpaper {
               (opt.NoAudit?"":L("轨道相对能量偏差 ","Relative energy drift ")+f.Error.ToString("E2")+"   "+(u.Custom?"CUSTOM   ":"")+(f.Cage?"CAGE   ":"")+(f.Active?"N-BODY":""));
             var book=app.surface.World.Live.Book;
             string s=book.Used==0?L("等待首个文明终结","No completed civilization yet"):"";
-            for(int i=0;i<Math.Min(6,book.Used);i++)s+=(i+1)+"    #"+book.Number[i]+"     "+book.Days[i].ToString("F1")+" d     "+(opt.English?Terms.Text(book.End[i]):book.End[i])+"    /    "+book.Seed[i]+"\n";
+            for(int i=0;i<Math.Min(6,book.Used);i++)s+=(i+1)+"    #"+book.Number[i]+"     "+book.Lifespan(i,opt.English)+"     "+(opt.English?Terms.Text(book.End[i]):book.End[i])+"    /    "+book.Seed[i]+"\n";
             ranking.Text=s;
         }
         void Apply(bool force){

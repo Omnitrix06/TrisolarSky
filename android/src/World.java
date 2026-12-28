@@ -28,7 +28,8 @@ final class World {
     static final int[] PATH_IDS={3,4,1};
     static final double[] YEARS={6.2,26,13.3},RATE={5.4,2.1,2.8};
     String title(){return demo<10?Seeds.TITLE[demo]:PATHS[demo-10];}
-    boolean cycle,hit,manual,previewFocus;
+    boolean cycle,hit,manual,previewFocus,keepAfterDeath=true;
+    boolean ended(){return demo<0&&now.ended(keepAfterDeath);}
     double touchAngle,touchTilt;
 
     static SharedPreferences settings(Context c){return c.getSharedPreferences("sky",0);}
@@ -48,7 +49,8 @@ final class World {
         u.f.Range=get("range",1075)/250.;
         if(u.f.Escaped&&mode!=Evolution.Loop)u.gone=u.f.Escaped=false;
         if(u.f.Path.Ejected>=0&&!u.f.Collision&&!u.broken&&!u.f.Escaped)u.gone=mode==Evolution.Novel;
-        if(!u.gone){u.ending=0;if(owner)waiting=false;}
+        if(!u.ended(keepAfterDeath))u.ending=0;
+        if(owner)waiting=manual&&u.ended(keepAfterDeath);
     }
     Orbit create(int kind,int seed,double pre,int first){
         try{
@@ -68,7 +70,7 @@ final class World {
     }
     void configure(){
         fps=FPS[get("fps",3)];speed=SPEED[get("speed",2)];
-        view=get("view",get("rotate",0));manual=get("manual",0)!=0;
+        view=get("view",get("rotate",0));manual=get("manual",0)!=0;keepAfterDeath=on("keepAfterDeath");
         if(view!=2){touchAngle=touchTilt=0;}
         if(now!=null&&mode==get("mode",0)&&generation==selection&&config==get("config",0)){
             Orbit u=demo<0?now:live;evolution(u);
@@ -126,13 +128,13 @@ final class World {
             return;
         }
         if(view==1||view==AutoFrame.CenteredZoom)now.angle+=.042*dt;
-        if(now.f.Active){now.encounter(dt);return;}
-        if(now.gone){
+        if(ended()){
             if(manual){if(owner)waiting=true;return;}
             now.ending+=dt;
             if(now.ending>=(now.broken&&get("endFocus",0)!=0?1.15:.54)){
                 now=create(mode,now.next(),0,now.serial+1);
             }
-        }else now.advance(dt*speed*Orbit.RATE);
+        }else if(now.f.Active)now.encounter(dt);
+        else now.advance(dt*speed*Orbit.RATE,keepAfterDeath);
     }
 }

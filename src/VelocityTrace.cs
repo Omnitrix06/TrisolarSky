@@ -5,7 +5,7 @@ namespace Trisolar
 {
     // A fixed time axis, independent of the number of tail samples available.
     // Store measured speeds, including their timestamps, not position differences.
-    sealed class VelocityTrace
+    sealed partial class VelocityTrace
     {
         internal const int Stride=40, Capacity=200;
         internal const double Window=990*Universe.HistorySeconds*Universe.Rate;

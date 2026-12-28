@@ -311,11 +311,19 @@ public final class Control extends Activity {
         choose("帧率上限","fps",3,new String[]{"10 fps","15 fps","24 fps","30 fps","60 fps"});
         toggle("暂停实况","pause",0);
         hint(en?"Screen off pauses every mode.":"熄屏后三种模式都停止，返回后不补算。1× 每秒约 49 个模拟日。");
+        LinearLayout guide=row(panel);
+        for(int i=0;i<3;i++){
+            final int page=i;
+            String name=(en?new String[]{"Orbits","Camera","Evolution"}:new String[]{"轨道说明","视角说明","演化说明"})[i];
+            button(guide,name,false,()->new AlertDialog.Builder(this).setMessage(Seeds.guide(page+(en?3:0))).setPositiveButton(en?"Close":"知道了",null).show());
+        }
         choose("轨道模式","mode",0,World.MODES);
         int def=get("cage",0)==1?Evolution.Loop:Evolution.Novel;
         choose(en?"Evolution":"星系演化","evolution",def,en?new String[]{"Novel","Natural","Loop"}:new String[]{"小说模式","自然演化","循环观赏"});
         hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
             new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
+        toggle(en?"After loss: run on":"文明毁灭后继续演化","keepAfterDeath",1);
+        hint(en?"On waits for a new civilization. Off ends the system on extinction.":"开启后，行星幸存时等待文明重生。关闭后，文明毁灭即结束本轮。");
         if(world.view==AutoFrame.CenteredZoom)hint(en?"Centered zoom always fits all four bodies.":"居中缩放下始终开启四星自动入镜。");
         else{
             toggle(en?"Fit all four":"四星自动入镜","fitBodies",1);
@@ -488,9 +496,9 @@ public final class Control extends Activity {
             }).show());
         if(World.waiting)button(row(panel),"继续到新星系",true,()->{World.selection++;SkyService.sessionChanged();refresh();note("返回桌面后生效");});
         if(World.history!=null){
-            Chronicle b=World.history;title("文明排行 · 生存日数");
+            Chronicle b=World.history;boolean english=get("english",0)==1;title(english?"Civilizations · years survived":"文明排行 · 生存年数");
             if(b.Used==0)hint("等待首个文明终结");
-            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+Math.round(b.Days[j]*10)/10.+" 天      "+b.End[j]+"    /    "+b.Seed[j]);
+            for(int j=0;j<b.Used;j++)hint((j+1)+"    #"+b.Number[j]+"     "+b.lifespan(j,english)+"      "+b.End[j]+"    /    "+b.Seed[j]);
             title("文明日志 · 最近记录");
             for(String line:b.Notes)if(line!=null)hint(line);
         }

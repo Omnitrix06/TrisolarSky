@@ -86,7 +86,7 @@ namespace Trisolar
             }
         }
         double waiting;
-        public bool Waiting {get{return Example<0&&O.Manual&&U.Escape;}}
+        public bool Waiting {get{return Example<0&&O.Manual&&U.Ended(O);}}
         public void RestartLive(){
             EndSample();Archive();
             O.Seed=O.Mode==3?NextEventSeed(O.Seed):1+(O.Seed%10000000);
@@ -106,6 +106,13 @@ namespace Trisolar
                     if(Tour)StartSample((Example+1)%ExampleOrbit.All.Length,true);else EndSample();
                     return;
                 }
+            }
+            if(Example<0&&U.Ended(O)){
+                if(Waiting){fade=1;return;}
+                waiting+=seconds;
+                fade=(float)(1-waiting/(U.Shattered&&O.EndFocus?1.15:.54));
+                if(fade<=0){RestartLive();fade=0;}
+                return;
             }
             if(U.F.Active){
                 fade=Math.Min(1,fade+(float)seconds*2.5f);
@@ -129,15 +136,9 @@ namespace Trisolar
                     U.Advance(dt);t-=dt;
                     if(!Observed&&shot.At(U)){Observed=true;if(Example<8){hold=3.6;break;}}
                 }
-            }else if(U.Escape){
-                if(Waiting){fade=1;return;}
-                waiting+=seconds;
-                // The final state is terminal. Fade immediately instead of freezing the entire system.
-                fade=(float)(1-waiting/(U.Shattered&&O.EndFocus?1.15:.54));
-                if(fade<=0){RestartLive();fade=0;}
             }else{
                 fade=Math.Min(1,fade+(float)seconds*1.25f);
-                U.Advance(seconds*Universe.Rate*O.Speed);
+                U.Advance(seconds*Universe.Rate*O.Speed,!O.ContinueAfterDeath);
             }
             if(U.F.Active)Split=new Breakup(U);
         }

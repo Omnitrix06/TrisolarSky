@@ -76,11 +76,12 @@ namespace Trisolar
         public int QuickHit(double x,double y){return hud.QuickHit(x,y,O,QuickPage);}
         bool ObserveHud {get{return !O.Clean&&focus<1&&(!O.Minimal||(Example>=0&&Split==null&&focus==0));}}
         public Universe Live {get{return Example<0?U:live;}}
-        public void NewSystem(int firstCivilization=1){
+        public void NewSystem(int firstCivilization=1,bool inherit=true){
             QuickPage=0;EndSample();Split=null;fade=1;waiting=0;
             var old=U;
             U=new Universe(O.Mode==3?2:O.Mode,O.Seed,0,firstCivilization,O,old==null?null:old.Track);
-            if(old!=null){
+            if(!inherit)History.Clear();
+            if(inherit&&old!=null){
                 U.Counts.Inherit(old.Counts);U.Book=old.Book;
                 U.Book.Note("新星系 "+(U.Custom?"自定义":U.Seed.ToString())+" · 第 "+U.Civilization+" 号文明");
             }
@@ -275,7 +276,7 @@ namespace Trisolar
             double clearance=5000;
             if(ObserveHud&&O.Suns&&O.Marker)for(int i=0;i<3;i++)clearance=Math.Min(clearance,(tag-star[i]).Length/scale);
             hud.Draw(U,O,now,(float)star[3].X,(float)star[3].Y,fade,(float)Math.Min(1,Math.Max(0,(clearance-49)/40))*(1-focus),preparing==null?Example:-1,focus>.2f,QuickPage,Suspended);
-            hud.ClosePair(this,star,now.Ticks,fade,Example<0&&preparing==null&&focus==0&&QuickPage==0);
+            hud.ClosePair(this,star,now.Ticks,fade,Example<0&&preparing==null&&!CloseupActive&&QuickPage==0);
         }
         internal void ReleaseGraphics(bool disposing=false){
             hud.Dispose();SkyLayer.ReleaseGraphics();

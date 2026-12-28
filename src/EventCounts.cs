@@ -1,7 +1,7 @@
 namespace Trisolar
 {
     // Each simulation has its own counters. Only the live timeline inherits totals.
-    sealed class EventCounts
+    sealed partial class EventCounts
     {
         public const int TRIPLE=0,ALIGN=1,STILL=2,FLY1=3,FLY2=4,FLY3=5,SINGLE=6,DOUBLE=7,GLOW=8,NIGHT=9,
             CAPTURE=10,TRANSFER=11,RELEASE=12,STABLE=13,CHAOS=14,TIDE=15,THIN=16,AIR=17,BREAK=18,EXIT=19,

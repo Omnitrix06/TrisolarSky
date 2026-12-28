@@ -4,6 +4,7 @@ final class Chronicle {
     public final int[] Number=new int[8],Seed=new int[8];
     public final String[] End=new String[8],Notes=new String[8];
     public int Used,Events;
+    String lifespan(int i,boolean en){return String.format(java.util.Locale.ROOT,"%.2f",Days[i]/365.25)+(en?" yr":" 年");}
     public void Finish(int id,int seed,double days,String cause){
         int i=0;
         while(i<Used&&Days[i]>=days)i++;

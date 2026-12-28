@@ -33,7 +33,7 @@ namespace Trisolar
                 Bounds=Box(1124,22,110,36),ForeColor=Ink,BackColor=Color.FromArgb(32,49,69)};
             clear.FlatAppearance.BorderSize=0;
             clear.Click+=delegate{
-                if(MessageBox.Show(this,"清空本星系和本次运行的全部次数？演算会继续。","清零统计",
+                if(MessageBox.Show(this,"清空本星系和累计的全部次数？演算会继续。","清零统计",
                     MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 var scene=world();
                 if(scene!=null)scene.Live.Counts.Clear();
@@ -66,7 +66,7 @@ namespace Trisolar
                 using(var line=new SolidBrush(Tints[group]))g.FillRectangle(line,Box(x,83,294,2));
                 Write(g,en?Terms.UI(EventCounts.Groups[group]):EventCounts.Groups[group],x+14,86,117,46,heading,Tints[group]);
                 Write(g,en?"System":"本星系",x+128,87,63,45,caption,Soft,true);
-                Write(g,en?"Session":"本次运行",x+199,87,80,45,caption,Soft,true);
+                Write(g,scene.O.ResumeEvolution?(en?"Total":"累计"):(en?"Session":"本次运行"),x+199,87,80,45,caption,Soft,true);
                 for(int row=0;row<10;row++){
                     int i=group*10+row,y=132+row*35;
                     if(row%2==0)g.FillRectangle(stripe,Box(x,y,294,35));
@@ -77,7 +77,7 @@ namespace Trisolar
                 }
             }
             Write(g,en?"One count per event. Previews are excluded. Session totals span all systems.":"同一现象持续期间只计一次。换星系后保留本次累计，演示与轮播不计入。",22,504,760,24,caption,Soft);
-            Write(g,en?"Reset clears counts only. Session data is discarded on exit.":"近掠按最大束缚团的质量分类，生态与文明分别计数。清零不影响演算，退出程序后统计自动清空。",22,529,900,24,caption,Soft);
+            Write(g,scene.O.ResumeEvolution?(en?"Counts resume with the live system. Reset leaves the orbit unchanged.":"已开启退出续演，累计次数随实况保存。清零不影响演算。"):(en?"Reset clears counts only. Session data is discarded on exit.":"近掠按最大束缚团的质量分类，生态与文明分别计数。清零不影响演算，退出程序后统计自动清空。"),22,529,900,24,caption,Soft);
         }
         protected override void Dispose(bool disposing){
             if(disposing){timer.Dispose();heading.Dispose();caption.Dispose();Font.Dispose();}

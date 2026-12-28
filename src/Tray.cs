@@ -102,7 +102,7 @@ namespace Trisolar
                 surface.Dispose();surface=null;
             }
             bounds=Screen.PrimaryScreen.Bounds;
-            surface=new Surface(bounds,o,true,scene=>{if(reconnect!=null)scene.ContinueFrom(reconnect);},true);
+            surface=new Surface(bounds,o,true,scene=>{if(reconnect!=null)scene.ContinueFrom(reconnect);else RestoreLive(scene);},true);
             reconnect=null;
             YieldToForeground();
             if(surface.ResolutionWarning!=null){
@@ -119,8 +119,10 @@ namespace Trisolar
             tray=new NotifyIcon{Text="三体星轨    右键打开控制中心，双击切换纯净模式",Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)};
             BuildMenu();tray.Visible=true;
             if(persist){
+                progressFolder=Options.Folder;
+                SystemEvents.SessionEnding+=OnShutdown;
                 try{o.ClearOldProgress();}
-                catch(Exception ex){Warn("旧进度文件无法删除，已停止读写进度",ex.Message);}
+                catch(Exception ex){Warn("无法清理旧进度文件",ex.Message);}
                 try{
                     using(var key=Registry.CurrentUser.OpenSubKey(RunKey)){
                         string value=key==null?null:key.GetValue(Name) as string;
@@ -250,6 +252,7 @@ namespace Trisolar
         static readonly string[] EvolutionNames={"小说模式","自然演化","循环观赏"};
         void SetEvolution(int mode){
             if(o.EvolutionMode==mode)return;
+            if(o.ResumeEvolution){ChangeSlot(o.Mode,mode);return;}
             o.EvolutionMode=mode;
             if(mode!=Evolution.Loop)o.Cage=false;
             if(surface!=null)surface.World.ConfigureEvolution();
@@ -257,7 +260,10 @@ namespace Trisolar
         }
         static readonly string[] Views={"固定视角","缓慢环绕","跟随鼠标","居中缩放"};
         void SetView(int index){if(surface!=null)surface.World.FreezeView();o.View=index;}
-        void SetMode(int index){if(index!=o.Mode||o.Custom){o.Custom=false;o.Elements="";NewUniverse(index,index==3?Scene.NextEventSeed(0):1);}}
+        void SetMode(int index){
+            if(index!=o.Mode&&o.ResumeEvolution){ChangeSlot(index,o.EvolutionMode);return;}
+            if(index!=o.Mode||o.Custom){o.Custom=false;o.Elements="";NewUniverse(index,index==3?Scene.NextEventSeed(0):1);}
+        }
         void ToggleTour(){
             if(surface==null)return;
             if(surface.World.Example>=0)SelectSample(-1,false);
@@ -504,6 +510,10 @@ namespace Trisolar
         protected override void ExitThreadCore()
         {
             Unpark();CloseClock();timer.Stop();timer.Dispose();
+            if(progressFolder!=null){
+                SystemEvents.SessionEnding-=OnShutdown;
+                SaveLive();
+            }
             if(desk!=null)desk.Close();
             if(editor!=null)editor.Close();
             if(observatory!=null)observatory.Close();

@@ -12,9 +12,14 @@ namespace Trisolar
         Layer map;
         float mapScale;
         bool mapEnglish;
+        // Reserve the whole shot, including its first zero-zoom frame.
+        internal bool CloseupActive {get{
+            return O.Planet&&(O.EndFocus||PreviewFocus&&preparing==null)&&
+                (Split!=null||U.F.Active||U.Dead&&U.EndSeconds<6);
+        }}
         internal float EndFocus{
             get{
-                if(!O.Planet||(!O.EndFocus&&(!PreviewFocus||preparing!=null)))return 0;
+                if(!CloseupActive)return 0;
                 if(Split!=null)return (float)Math.Min(1,Split.Seconds/.65);
                 if(!U.Dead)return 0;
                 double t=Math.Max(0,Math.Min(1,Math.Min(U.EndSeconds/1.25,(6-U.EndSeconds)/1.45)));

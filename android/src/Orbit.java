@@ -33,6 +33,7 @@ final class Orbit {
     double tripleTime=-1,alignTime=-1;
     boolean tidalWarning,thin;
     Particles debris;
+    boolean inCloseup(){return debris!=null||f.Active||life>=4&&closeSeconds<6;}
     float focus(){
         if(debris!=null)return (float)min(1,debris.Seconds/.65);
         if(life<4)return 0;
@@ -140,8 +141,10 @@ final class Orbit {
         for(int i=0;i<4;i++)if((mask&(1<<i))!=0)note((i==3?"行星":HOST[i])+" · "+message);
     }
     void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
-    void advance(double dt){
-        if(gone||f.Active)return;
+    boolean ended(boolean keep){return gone||!keep&&life>=4;}
+    void advance(double dt){advance(dt,true);}
+    void advance(double dt,boolean keep){
+        if(ended(keep)||f.Active)return;
         left+=dt;
         while(left+1e-14>=DT&&!gone&&!f.Active){
             left-=DT;
@@ -156,6 +159,7 @@ final class Orbit {
                 if(track.Reentries!=0)crossing(track.Reentries,"返回观测范围");
                 if(track.NewlyEjected){gone=track.Policy==Evolution.Novel;note(state());}
             }
+            if(!keep&&life>=4){left=0;break;}
         }
     }
     void encounter(double seconds){

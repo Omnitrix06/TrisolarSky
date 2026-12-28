@@ -152,8 +152,9 @@ namespace Trisolar
             if(steps%VelocityTrace.Stride==0)Trace.Record(Time,Speed);
             Head=(Head+1)%Capacity;Count=Math.Min(Capacity,Count+1);
         }
-        public void Advance(double dt){
-            if(Escape||F.Active)return;
+        internal bool Ended(Options o){return Escape||Dead&&!o.ContinueAfterDeath;}
+        public void Advance(double dt,bool stopAtDeath=false){
+            if(Escape||F.Active||stopAtDeath&&Dead)return;
             left+=dt;
             while(left+1e-14>=Dt&&!Escape&&!F.Active){
                 left-=Dt;
@@ -170,6 +171,7 @@ namespace Trisolar
                     if(track.Reentries!=0)Crossing(track.Reentries,"返回观测范围");
                     if(track.NewlyEjected){Escape=track.Policy==Evolution.Novel;SkyEvent(Status);}
                 }
+                if(stopAtDeath&&Dead){left=0;break;}
             }
         }
         double passLeft;

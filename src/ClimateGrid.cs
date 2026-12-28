@@ -1,7 +1,7 @@
 using System;
 
 namespace Trisolar {
-sealed class ClimateGrid {
+sealed partial class ClimateGrid {
     // Co-rotating equal-area cells. All temperatures internal to this layer are kelvins.
     public const int W=48,H=24;
     public const double R=6371/Flight.KM,Day=Flight.DAY,Obliquity=.38;

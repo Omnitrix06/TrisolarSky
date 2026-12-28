@@ -1,7 +1,7 @@
 using System;
 
 namespace Trisolar {
-sealed class Evolution {
+sealed partial class Evolution {
     // Range is an observing sphere. A breakup requires a bound inner pair
     // and a distant, persistently outgoing star with excess orbital energy.
     public const int Novel=0,Natural=1,Loop=2;

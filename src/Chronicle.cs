@@ -1,10 +1,11 @@
 using System;
 namespace Trisolar {
-sealed class Chronicle {
+sealed partial class Chronicle {
     public readonly double[] Days=new double[8];
     public readonly int[] Number=new int[8],Seed=new int[8];
     public readonly string[] End=new string[8],Notes=new string[8];
     public int Used,Events;
+    internal string Lifespan(int i,bool en){return (Days[i]/365.25).ToString("F2")+(en?" yr":" 年");}
     public void Finish(int id,int seed,double days,string cause){
         int i=0;
         while(i<Used&&Days[i]>=days)i++;

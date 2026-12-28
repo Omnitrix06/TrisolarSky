@@ -45,6 +45,20 @@ class CoreCheck {
         f.P[9]=f.P[0];f.P[11]=f.P[2]-.08;
         t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
         verify(g.Status==3&&t.Order[0]==3&&t.X[3]==t.X[0]&&t.Label[0]!=t.Label[3],"real overlap and occlusion");
+        verify(!t.Pin[3],"use external label during occultation");
+        for(int angle=0;angle<360;angle++){
+            double phase=angle*Math.PI/180;
+            f.P[9]=f.P[0]+.12*Math.cos(phase);f.P[10]=f.P[1]+.12*Math.sin(phase);
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            for(int i=0;i<=3;i+=3){
+                verify(t.Pin[i],"tiny body needs marker");
+                int dir=t.Label[i];
+                double endX=t.X[i]+((dir&1)==0?-1:1)*(PairTracker.Bend+PairTracker.Shelf(i));
+                double textY=t.Y[i]+(dir<2?-1:1)*PairTracker.Bend-PairTracker.Rise(i);
+                verify(endX>=4&&endX<=228&&textY>=42&&textY<=150,"marker outside panel");
+            }
+        }
+        f.P[9]=f.P[0];f.P[10]=f.P[1];
         f.Consumed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);verify(g.Status==6,"swallowed");
         f.Consumed=false;f.Dispersed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);verify(g.Status==7,"dispersed");
         f.Dispersed=false;g.Mask=3;g.B=1;
@@ -89,7 +103,19 @@ class CoreCheck {
         System.out.println("PASS visibility, sleep, battery saver, frame cadence, trail duration and batched physics");
     }
     public static void main(String[] args)throws Exception{
+        verify(Seeds.guide(0).contains("纪元变迁")&&Seeds.guide(1).contains("跟随触摸")&&Seeds.guide(2).contains("自然演化")&&Seeds.guide(5).contains("Natural"),"option guides");
+        Chronicle ranking=new Chronicle();
+        ranking.Finish(1,1,365.25,"cold");ranking.Finish(2,2,182.625,"heat");
+        verify("1.00 年".equals(ranking.lifespan(0,false))&&"0.50 yr".equals(ranking.lifespan(1,true)),"ranking years");
         file=args[0];
+        Orbit loss=new Orbit(new FileInputStream(file),2,23,0,1,null,null,1);
+        loss.f.Path.Configure(Evolution.Novel);
+        loss.advance(8/Flight.YEAR,false);
+        verify(loss.ended(false)&&!loss.ended(true)&&loss.serial==1&&loss.book.Used==1,"optional end at death");
+        double stopped=loss.time;loss.advance(.3,false);
+        verify(loss.time==stopped,"hold after loss");
+        loss.advance(8/Flight.YEAR-stopped,true);
+        verify(!loss.ended(true)&&loss.serial==2,"resume after loss");
         power();pairs();
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
         verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
@@ -97,6 +123,11 @@ class CoreCheck {
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.256),true).equals("1.26 yr"),"year rounding");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.2),false).equals("1.20 年"),"trailing zero");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.03),false).equals("1.03 年"),"leading zero");
+        Orbit shot=make(0,1,0);shot.life=4;shot.closeSeconds=0;
+        verify(shot.inCloseup()&&shot.focus()==0,"reserve inset before zoom");
+        shot.closeSeconds=5.99;verify(shot.inCloseup(),"reserve while returning");
+        shot.closeSeconds=6;verify(!shot.inCloseup(),"restore after zoom");
+        shot.f.Active=true;verify(shot.inCloseup(),"reserve at debris start");
         Orbit reading=make(0,1,0);
         reading.degree=273.15+18.5;
         verify(reading.displayTemperature(0,false)==185,"initial");

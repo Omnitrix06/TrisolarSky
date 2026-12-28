@@ -2,7 +2,7 @@ using System;
 namespace Trisolar {
 // Layered self-gravitating aggregate. Linear compression with normal damping,
 // no artificial outward velocity. All acceleration pairs conserve momentum.
-sealed class Particles {
+sealed partial class Particles {
     public const int Count=381,N=Count+3,Lattice=32;
     public readonly double[] P=new double[3*N],V=new double[3*N],Mass=new double[N],Accel=new double[3*N];
     public readonly double[] Centre=new double[3],Velocity=new double[3],Body=new double[3],Motion=new double[3];

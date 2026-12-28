@@ -102,7 +102,7 @@ public final class SkyService extends WallpaperService {
                 if(World.paused){handler.removeCallbacks(this);handler.post(this);}
             }
             if(action!=MotionEvent.ACTION_UP||dragged)return;
-            if(Math.abs(x)<.21f&&world.now.gone&&world.manual&&Math.abs(y-.5f)<.085f){
+            if(Math.abs(x)<.21f&&world.ended()&&world.manual&&Math.abs(y-.5f)<.085f){
                 World.selection++;sessionChanged();
             }else if(clockDown&&world.on("clockTap")&&brush.clockAt(e.getX(),e.getY()))
                 try{startActivity(new Intent(SkyService.this,Control.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
@@ -126,7 +126,7 @@ public final class SkyService extends WallpaperService {
             // Batch background wakeups without changing the integrator's step.
             while(dt>.125){world.step(.125);dt-=.125;}
             world.step(dt);
-            boolean idle=World.paused||world.manual&&world.now.gone;
+            boolean idle=World.paused||world.manual&&world.ended();
             if(state==RunPolicy.COMPUTE){
                 if(!idle)handler.postAtTime(this,start+(world.now.f.Active?100:250));
                 else last=0;

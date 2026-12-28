@@ -53,6 +53,20 @@ class PairCheck {
         f.P[9]=f.P[0];f.P[11]=f.P[2]-.08;
         t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
         Check(g.Status==3&&t.Order[0]==3&&t.X[3]==t.X[0]&&t.Label[0]!=t.Label[3],"real overlap and occlusion");
+        Check(!t.Pin[3],"use external label during occultation");
+        for(int angle=0;angle<360;angle++){
+            double phase=angle*Math.PI/180;
+            f.P[9]=f.P[0]+.12*Math.Cos(phase);f.P[10]=f.P[1]+.12*Math.Sin(phase);
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            for(int i=0;i<=3;i+=3){
+                Check(t.Pin[i],"tiny body needs marker");
+                int dir=t.Label[i];
+                double endX=t.X[i]+((dir&1)==0?-1:1)*(PairTracker.Bend+PairTracker.Shelf(i));
+                double textY=t.Y[i]+(dir<2?-1:1)*PairTracker.Bend-PairTracker.Rise(i);
+                Check(endX>=4&&endX<=228&&textY>=42&&textY<=150,"marker outside panel");
+            }
+        }
+        f.P[9]=f.P[0];f.P[10]=f.P[1];
         f.Consumed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);Check(g.Status==6,"swallowed");
         f.Consumed=false;f.Dispersed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);Check(g.Status==7,"dispersed");
         f.Dispersed=false;g.Mask=3;g.B=1;
@@ -72,12 +86,26 @@ class PairCheck {
             u.Advance(16.75/Flight.YEAR);sc.Advance(.1,true);
             s.Frame(t);
             Check(pair.Mask==9&&sc.Tracking.Second.Mask==6,"two simultaneous real encounters");
+            var close=sc.Tracking.Second;
+            Check(sc.Tracking.Pin[1]&&sc.Tracking.Pin[2],"star callouts");
+            Console.WriteLine("Seed 1, year {0:F4}, distance {1:F6} AU = {2:F3} stellar diameters, disk width {3:F3}px, projected separation {4:F3}px",
+                u.Years,close.Distance*Flight.AU,close.Distance/(2*u.F.Radius[1]),sc.Tracking.R[1]*2,
+                Math.Sqrt(Math.Pow(sc.Tracking.X[1]-sc.Tracking.X[2],2)+Math.Pow(sc.Tracking.Y[1]-sc.Tracking.Y[2],2)));
             Check(pair.Status==2&&sc.Tracking.Second.Status==1,"3D velocity signs");
             Check(pair.A>=0&&pair.Opacity==1,"natural close encounter on first frame");
             using(var img=s.Capture(t.AddSeconds(1)))img.Save("work/pair.png");
             Check(sc.PairDistance==(long)Math.Round((u.P[pair.A]-u.P[pair.B]).Length*Flight.AU*1000),"physical distance");
+            bool dead=u.Dead;double end=u.EndSeconds;
+            o.EndFocus=true;u.Dead=true;
+            foreach(double seconds in new[]{0,.1,2,5.99}){
+                u.EndSeconds=seconds;s.Frame(t.AddSeconds(2+seconds));
+                Check(sc.CloseupActive&&pair.Mask==0&&sc.Tracking.Second.Mask==0,"closeup must own both slots");
+            }
+            u.EndSeconds=6;s.Frame(t.AddSeconds(8));
+            Check(!sc.CloseupActive&&pair.Mask==9&&sc.Tracking.Second.Mask==6,"restore both groups after closeup");
+            o.EndFocus=false;u.Dead=dead;u.EndSeconds=end;
             var initial=u.Time;var energy=u.Energy();
-            o.PairInset=false;s.Frame(t);Check(pair.A<0,"inset disabled");
+            o.PairInset=false;using(var img=s.Capture(t.AddSeconds(1)))img.Save("work/off.png");s.Frame(t);Check(pair.A<0,"inset disabled");
             o.PairInset=true;o.Minimal=true;s.Frame(t);Check(pair.A<0,"minimal");
             o.Minimal=false;o.SpeedBars=false;s.Frame(t);Check(pair.A<0,"bars hidden");
             o.SpeedBars=true;o.Suns=false;s.Frame(t);Check(pair.A<0,"suns hidden");
@@ -104,9 +132,12 @@ class PairCheck {
             Check(pair.Mask==11&&pair.Count==3&&sc.Tracking.Second.Mask==0,"three in one field");
             o.Seed=9;sc.NewSystem();sc.U.Advance(9/Flight.YEAR);
             using(var img=s.Capture(t.AddSeconds(5)))img.Save("work/contact.png");
-            Check(sc.U.F.Collision&&pair.Status==4,"actual stellar collision");
+            Check(sc.U.F.Collision&&pair.Status==4&&!sc.Tracking.Pin[pair.A]&&!sc.Tracking.Pin[pair.B],"actual stellar collision");
+            Console.WriteLine("Seed 9, contact distance {0:F6} AU, disk width {1:F3}px",pair.Distance*Flight.AU,2*sc.Tracking.R[pair.A]);
             o.Seed=9004;sc.NewSystem();sc.Advance(.1,false);sc.Advance(1.1,false);
-            s.Frame(t.AddSeconds(6));
+            o.EndFocus=true;s.Frame(t.AddSeconds(5.9));
+            Check(sc.CloseupActive&&pair.Mask==0,"no inset in break-up focus");
+            o.EndFocus=false;s.Frame(t.AddSeconds(6));
             Check(sc.U.F.Active&&pair.Status==5,"encounter");
             sc.Advance(16,false);
             using(var img=s.Capture(t.AddSeconds(7)))img.Save("work/end.png");

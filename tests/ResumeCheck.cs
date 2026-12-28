@@ -1,0 +1,126 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trisolar;
+
+class ResumeCheck {
+    static void Check(bool ok,string msg){if(!ok)throw new Exception(msg);}
+    static Options Settings(int mode,int seed){
+        return new Options{Mode=mode,Seed=seed,ResumeEvolution=true,MassModel=1,View=3};
+    }
+    static void Equal(Scene a,Scene b,string path){
+        Checkpoint.Save(a,path);
+        var expected=File.ReadAllBytes(path);
+        Checkpoint.Save(b,path);
+        Check(expected.SequenceEqual(File.ReadAllBytes(path)),"mismatch "+a.U.Seed+" at "+a.U.Time);
+    }
+    static void Roundtrip(int mode,int seed,string path){
+        using(var a=new Scene(800,450,Settings(mode,seed)))
+        using(var b=new Scene(800,450,Settings(mode,1))){
+            a.Advance(.019,false);
+            a.U.Advance((mode==2?8:1.25)/Flight.YEAR);
+            a.History.Enqueue("过去的星系");
+            a.StartSample(0,false);
+            Checkpoint.Save(a,path);
+            a.EndSample();
+            Check(Checkpoint.Load(b,path)&&b.O.Seed==seed&&b.Example<0,"resume live while previewing");
+            Equal(a,b,path);
+            for(int i=0;i<90;i++){a.Advance(1.0/60,false);b.Advance(1.0/60,false);}
+            Equal(a,b,path);
+            if(mode==2)Check(b.U.Civilization>=2&&b.U.Book.Used>0,"rebirth and ranking");
+            Console.WriteLine("Mode {0}, {1} years, {2} bytes, {3} points",mode,b.U.YearText,new FileInfo(path).Length,b.U.Count);
+        }
+    }
+    static void Encounter(bool pipeline,string path){
+        using(var a=new Scene(800,450,Settings(3,9004)))
+        using(var b=new Scene(800,450,Settings(3,740))){
+            a.U.F.Pipeline=pipeline;
+            a.Advance(.04,false);
+            Check(a.U.F.Active,"start encounter");
+            for(int i=0;i<4;i++)a.U.Encounter(1.0/60);
+            Checkpoint.Save(a,path);
+            Check(Checkpoint.Load(b,path)&&b.Split!=null,"resume particles");
+            Equal(a,b,path);
+            for(int i=0;i<6;i++){
+                Check(a.U.F.Pass(1.0/60)&&b.U.F.Pass(1.0/60),"advance particles");
+                Equal(a,b,path);
+            }
+            Console.WriteLine("Partial encounter, pipeline {0}, {1} bytes",pipeline,new FileInfo(path).Length);
+        }
+    }
+    static void Slots(){
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
+        try{
+            var stamps=new double[12];
+            using(var scene=new Scene(800,450,Settings(0,1))){
+                for(int i=0;i<12;i++){
+                    if(i>0)Checkpoint.Switch(scene,folder,i/3,i%3,false);
+                    Check(scene.U.Time==0&&scene.U.Civilization==1&&scene.U.Book.Used==0&&scene.History.Count==0,"not a fresh slot");
+                    scene.U.Advance(.2+i*.023);
+                    stamps[i]=scene.U.Time;
+                    scene.U.Book.Finish(i+1,1,i+1,"test");
+                    scene.U.Counts.Total[2]=100+i;
+                    scene.History.Enqueue("orbit "+i);
+                }
+                for(int i=0;i<12;i++){
+                    Checkpoint.Switch(scene,folder,i/3,i%3,true);
+                    Check(scene.U.Time==stamps[i]&&scene.O.Mode==i/3&&scene.O.EvolutionMode==i%3,"wrong slot");
+                    Check(scene.U.Book.Number[0]==i+1&&scene.History.Peek()=="orbit "+i&&scene.U.Counts.Total[2]==100+i,"mixed records");
+                }
+                Check(Directory.GetFiles(folder).Length==12,"save limit");
+                var other=File.ReadAllBytes(Checkpoint.Slot(folder,0,2));
+                Checkpoint.Switch(scene,folder,0,0,false);
+                Check(scene.U.Time==0&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
+                Check(other.SequenceEqual(File.ReadAllBytes(Checkpoint.Slot(folder,0,2))),"other slot overwritten");
+                Checkpoint.Switch(scene,folder,0,2,true);
+                string corrupt=Checkpoint.Slot(folder,2,1);
+                File.WriteAllBytes(corrupt,new byte[7]);
+                try{Checkpoint.Switch(scene,folder,2,1,true);throw new Exception("accepted truncated save");}catch(InvalidDataException){}
+                Check(scene.O.Mode==0&&scene.O.EvolutionMode==2&&scene.U.Time==stamps[2],"lost active slot on load error");
+                Console.WriteLine("PASS 12 independent slots, replacement and rejected load, "+Directory.GetFiles(folder).Sum(p=>new FileInfo(p).Length)+" bytes after truncation");
+            }
+        }finally{
+            if(Directory.Exists(folder)){
+                for(int i=0;i<12;i++)File.Delete(Checkpoint.Slot(folder,i/3,i%3));
+                Directory.Delete(folder);
+            }
+        }
+    }
+    [STAThread] static void Main(){
+        Slots();
+        string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
+        try{
+            Check(!new Options().ResumeEvolution,"default off");
+            using(var a=new Scene(800,450,new Options())){
+                Checkpoint.Save(a,path);Check(!File.Exists(path),"unwanted file");
+            }
+            var book=new Chronicle();
+            book.Finish(7,1,365.25,"cold");book.Finish(8,1,182.625,"hot");
+            Check(book.Lifespan(0,false)==1.0.ToString("F2")+" 年"&&book.Lifespan(1,true)==.5.ToString("F2")+" yr","year format");
+            for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?23:1,path);
+            Encounter(false,path);Encounter(true,path);
+            using(var a=new Scene(800,450,Settings(0,1))){
+                a.U.Advance(21);
+                Checkpoint.Save(a,path);
+                Console.WriteLine("Full trail ring, {0} points, {1} bytes",a.U.Count,new FileInfo(path).Length);
+                using(var b=new Scene(800,450,Settings(0,1))){
+                    Check(Checkpoint.Load(b,path),"full ring load");Equal(a,b,path);
+                    a.RestartLive();Checkpoint.Save(a,path);
+                    Check(Checkpoint.Load(b,path)&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
+                    Equal(a,b,path);
+                }
+                using(var b=new Scene(800,450,Settings(1,1))){
+                    try{Checkpoint.Load(b,path);throw new Exception("accepted incompatible mode");}catch(InvalidDataException){}
+                }
+                var bytes=File.ReadAllBytes(path);bytes[42]^=1;File.WriteAllBytes(path,bytes);
+                using(var b=new Scene(800,450,Settings(0,1))){
+                    try{Checkpoint.Load(b,path);throw new Exception("accepted corrupt file");}catch(InvalidDataException){}
+                    Check(b.U.Time==0&&b.U.Count==1&&b.U.Civilization==1,"corruption changed fresh scene");
+                    b.O.ResumeEvolution=false;Check(!Checkpoint.Load(b,path),"disabled read");
+                }
+            }
+            Check(!File.Exists(path+".new"),"temporary file");
+            Console.WriteLine("PASS default off, live-only resume, deterministic continuation, corruption, ranking");
+        }finally{File.Delete(path);File.Delete(path+".new");}
+    }
+}

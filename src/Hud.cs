@@ -122,7 +122,7 @@ namespace Trisolar
     {
         readonly int w,h;
         float scale;
-        Layer clock,summary,orbit,status,velocity,graph,axis,marker,signal;
+        Layer clock,summary,systemAge,orbit,status,velocity,graph,axis,marker,signal;
         readonly Bitmap[] inks=new Bitmap[3];
         bool layered;
         double graphStamp=-1;
@@ -130,7 +130,7 @@ namespace Trisolar
         Layer[] names=new Layer[3];
         string lastSummary,lastSignal,lastStatus,lastEra,lastCause;
         int lastSerial,lastHost;
-        long lastAge=-1;
+        long lastAge=-1,lastSystemAge=long.MinValue;
         bool lastYears;
         int lastTemperature=int.MinValue;
         readonly float[] spans=new float[3];
@@ -160,7 +160,7 @@ namespace Trisolar
         public Hud(int width,int height,float s)
         {
             w=width;h=height;scale=s;
-            clock=new Layer(460,176,s); summary=new Layer(460,68,s);
+            clock=new Layer(460,176,s); summary=new Layer(460,68,s);systemAge=new Layer(260,28,s);
             status=new Layer(338,134,s);
             signal=new Layer(680,78,s);
             velocity=new Layer(240,134,s); graph=new Layer(388,70,s);marker=new Layer(246,110,s);
@@ -221,6 +221,16 @@ namespace Trisolar
                     Label(g,now.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),230,o.Clock?144:82,22,"Segoe UI",Ice,226);
                 }
             });
+        }
+        // The live clock survives civilization changes. Only a new system resets it.
+        void SystemAge(Universe u,Options o){
+            double days=u.Time/Flight.DAY;
+            long key=days<365?(long)days:-(long)Math.Round(days*100/365.25,MidpointRounding.AwayFromZero);
+            if(lastSystemAge==key)return;
+            lastSystemAge=key;
+            systemAge.Redraw(g=>Label(g,(o.English?"System age   ":"星系已存在  ")+
+                (key<0?(-key*.01).ToString("F2")+(o.English?" yr":" 年"):key+(o.English?" days":" 日")),
+                130,14,15,"Microsoft YaHei UI",Muted,170));
         }
         void Summary(Universe u,Options o)
         {
@@ -412,12 +422,18 @@ namespace Trisolar
                 }
             });
         }
+        static void Locator(Graphics g,float x,float y,float radius,float dx,float dy,float arm,Color ink){
+            float edge=(float)Math.Round(radius*.7071068f);
+            using(var pen=new Pen(ink,1)){
+                g.DrawEllipse(pen,x-radius,y-radius,radius*2,radius*2);
+                g.DrawLine(pen,x+Math.Sign(dx)*edge,y+Math.Sign(dy)*edge,x+dx,y+dy);
+                g.DrawLine(pen,x+dx,y+dy,x+dx+arm,y+dy);
+            }
+        }
         void Planet()
         {
             marker.Redraw(g=>{
-                using(Pen pen=new Pen(Color.FromArgb(110,planetInk),1)){
-                    g.DrawEllipse(pen,101,33,44,44);g.DrawLine(pen,139,39,158,20);g.DrawLine(pen,158,20,200,20);
-                }
+                Locator(g,123,55,22,35,-35,42,Color.FromArgb(110,planetInk));
                 Label(g,"行 星",159,10,12,"Microsoft YaHei UI",Ice,171,StringAlignment.Near);
             });
         }
@@ -473,11 +489,11 @@ namespace Trisolar
                         }
                     }else{
                         bool rank=page==2;
-                        Label(g,rank?(en?"CIVILIZATION  /  LIFESPAN":"文明排行    /    生存日数"):(en?"CIVILIZATION  /  LOG":"文明日志    /    近期记录"),320,15,16,f,Ice,208);
+                        Label(g,rank?(en?"CIVILIZATION  /  LIFESPAN (YR)":"文明排行    /    生存年数"):(en?"CIVILIZATION  /  LOG":"文明日志    /    近期记录"),320,15,16,f,Ice,208);
                         int n=Math.Min(5,rank?bk.Used:bk.Events);
-                        if(n==0)Label(g,rank?(en?"Waiting for the first completed civilization":"首个文明终结后，按生存日数入榜"):(en?"No events yet":"暂无记录"),320,48,16,f,Muted,184);
+                        if(n==0)Label(g,rank?(en?"Waiting for the first completed civilization":"首个文明终结后，按生存年数入榜"):(en?"No events yet":"暂无记录"),320,48,16,f,Muted,184);
                         for(int i=0;i<n;i++){
-                            string t=rank?(i+1).ToString("D2")+"       #"+bk.Number[i]+"       "+bk.Days[i].ToString("F1")+" d       "+(en?Terms.Text(bk.End[i]):bk.End[i]):(en?TranslateNote(bk.Notes[i]):bk.Notes[i]);
+                            string t=rank?(i+1).ToString("D2")+"       #"+bk.Number[i]+"       "+bk.Lifespan(i,en)+"       "+(en?Terms.Text(bk.End[i]):bk.End[i]):(en?TranslateNote(bk.Notes[i]):bk.Notes[i]);
                             Label(g,t,320,46+i*27,16,f,i==0?White:Ice,226-i*30);
                         }
                     }
@@ -487,7 +503,7 @@ namespace Trisolar
             quick.At(MenuX(o),page==1?MenuY(o):y>=226*scale?94*scale:Math.Min(h-94*scale,MenuY(o)+45*scale),alpha);
         }
         void RestartNotice(Universe u,Options o,int demo){
-            if(!u.Escape||!o.Manual||demo>=0)return;
+            if(!u.Ended(o)||!o.Manual||demo>=0)return;
             string alert=o.English?"Click to restart":"点此重启星系";
             if(notice==null)notice=new Layer(420,52,scale);
             if(lastNotice!=alert){
@@ -592,8 +608,10 @@ namespace Trisolar
             bool update=tick!=dataTick||last<0||u.Time<last;
             dataTick=tick;
             if(o.Chronicle&&!(close&&o.SkyEvents)){
-                if(last!=u.Time||lastSummary==null)Summary(u,o);
-                summary.At(demo?center:Px(o,2),demo?next+34*scale:Py(o,2),opacity,o.Magnify(2)*.01f);
+                if(last!=u.Time||lastSummary==null){Summary(u,o);SystemAge(u,o);}
+                float x=demo?center:Px(o,2),row=demo?next+34*scale:Py(o,2),mag=o.Magnify(2)*.01f;
+                summary.At(x,row,opacity,mag);
+                systemAge.At(x,row+(o.Place.Stacked?42:27)*scale*mag,opacity,mag);
             }
             if(o.Minimal&&(!demo||(u.F.Cloud!=null&&!close))){last=u.Time;return;}
             if(o.Weather||example==11||o.English&&o.SkyEvents)u.SampleTemperatures(now.Ticks,paused);
@@ -601,7 +619,7 @@ namespace Trisolar
                 if(lastSignal==null||u.Time<last||(update&&(example>=0||u.F.Cloud!=null||close||u.Time>=nextSignal))){
                     Signal(u,example,close,o);nextSignal=u.Time+.38*Universe.Rate*o.Speed;
                 }
-                signal.At(demo?center:Px(o,3),demo?next+(close?27:o.Chronicle?100:35)*scale:Py(o,3),opacity,o.Magnify(3)*.01f);
+                signal.At(demo?center:Px(o,3),demo?next+(close?27:o.Chronicle?78+(o.Place.Stacked?59:44)*o.Magnify(2)*.01f:35)*scale:Py(o,3),opacity,o.Magnify(3)*.01f);
             }
             if(o.Minimal&&close){last=u.Time;return;}
             if(layered!=(Composition.Current!=null)){
@@ -619,7 +637,7 @@ namespace Trisolar
             }
             if(o.Planet&&o.Marker&&!u.Shattered&&clearance>0){if(!planetReady){Planet();planetReady=true;}marker.At(px,py,opacity*clearance);}
         }
-        public void NewOrbit(){pair.Clear();quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
+        public void NewOrbit(){pair.Clear();lastSystemAge=long.MinValue;quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
         public void Invalidate(){NewOrbit();lastMinute=-1;for(int i=0;i<4;i++)flagKey[i]=-1;}
         public void Dispose(){
             foreach(var panel in windows)panel.Dispose();
@@ -633,7 +651,7 @@ namespace Trisolar
             foreach(var ink in inks)if(ink!=null)ink.Dispose();
             if(axis!=null)axis.Dispose();
             if(orbit!=null)orbit.Dispose();
-            foreach(Layer l in new Layer[]{clock,summary,status,velocity,graph,marker,signal})l.Dispose();
+            foreach(Layer l in new Layer[]{clock,summary,systemAge,status,velocity,graph,marker,signal})l.Dispose();
         }
     }
 }
