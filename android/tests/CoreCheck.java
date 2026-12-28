@@ -115,7 +115,7 @@ class CoreCheck {
         double stopped=loss.time;loss.advance(.3,false);
         verify(loss.time==stopped,"hold after loss");
         loss.advance(8/Flight.YEAR-stopped,true);
-        verify(!loss.ended(true)&&loss.serial==2,"resume after loss");
+        verify(!loss.ended(true)&&loss.serial==2&&loss.counts.SystemNumber==1,"same system after rebirth");
         power();pairs();
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
         verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
@@ -231,10 +231,11 @@ class CoreCheck {
             FieldMap map=new FieldMap(104);map.Camera(1,0,0,0,1,0,0,0,1);map.Density(p);
             verify(map.Peak>0,"density");
         }
-        Orbit last=null;
+        Orbit last=null;int system=0;
         for(int seed:Seeds.SERIES){
             Orbit o=new Orbit(new FileInputStream(file),3,seed,0,last==null?1:last.serial+1);
             if(last!=null)o.counts.Inherit(last.counts);
+            verify(o.counts.SystemNumber==++system,"system number");
             for(int i=0;i<3000&&!o.gone;i++){
                 if(o.f.Active)o.encounter(.1);else o.advance(.04);
             }
@@ -244,6 +245,7 @@ class CoreCheck {
         }
         verify(last.counts.Total[EventCounts.REBIRTH]>0&&last.counts.Total[EventCounts.PART]>0&&last.counts.Total[EventCounts.EAT]>0,"carry");
         EventCounts tally=last.counts;tally.Sky(2,1,1);tally.Clear();tally.Sky(2,1,1);
+        verify(tally.SystemNumber==7&&tally.systemLabel(false).equals("第 07 号星系"),"system number after clear");
         for(long n:tally.Total)verify(n==0,"mid-event reset");
         reference.advance(600*Orbit.RATE);
         verify(reference.count==Orbit.CAP&&reference.stable&&reference.f.Error<1e-7,"long run");

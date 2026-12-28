@@ -61,7 +61,7 @@ final class World {
             if(run)evolution(next);
             if(owner){
                 if(now!=null){next.counts.Inherit(now.counts);next.book=now.book;}
-                next.note("新星系 "+(next.custom?"自定义":seed));history=next.book;waiting=false;
+                next.note(next.counts.systemLabel(false)+" · "+(next.custom?"自定义":"种子 "+seed));history=next.book;waiting=false;
                 stats=next.counts;
             }
             return next;

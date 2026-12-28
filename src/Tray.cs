@@ -346,7 +346,7 @@ namespace Trisolar
             while(sub.Count>0){var old=sub[0];sub.RemoveAt(0);old.Dispose();}
             if(surface!=null){
                 Universe u=surface.World.U;
-                Add(sub,"星系种子  "+u.Seed+"      ·      "+u.Elapsed).ForeColor=Color.LightSkyBlue;
+                Add(sub,u.Counts.SystemLabel(false)+"   ·   种子  "+u.Seed+"      ·      "+u.Elapsed).ForeColor=Color.LightSkyBlue;
                 sub.Add(new ToolStripSeparator());
                 string[] records=u.Log.ToArray();
                 for(int i=records.Length-1;i>=Math.Max(records.Length-9,0);i--) Add(sub,records[i]);

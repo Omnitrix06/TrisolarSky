@@ -83,7 +83,7 @@ namespace Trisolar
             if(!inherit)History.Clear();
             if(inherit&&old!=null){
                 U.Counts.Inherit(old.Counts);U.Book=old.Book;
-                U.Book.Note("新星系 "+(U.Custom?"自定义":U.Seed.ToString())+" · 第 "+U.Civilization+" 号文明");
+                U.Book.Note(U.Counts.SystemLabel(false)+" · "+(U.Custom?"自定义":"种子 "+U.Seed)+" · 第 "+U.Civilization+" 号文明");
             }
             extent=Framing();
             hud.NewOrbit();

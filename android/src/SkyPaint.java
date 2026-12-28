@@ -67,7 +67,7 @@ final class SkyPaint {
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
-    int ageKey,ageSerial,systemKey,temperatureTenth;
+    int ageKey,ageSerial,systemKey,systemNumber,temperatureTenth;
     String clock,date,weekday,age,systemAge,temp,stage,era,banner;
     SkyPaint(World w){
         world=w;
@@ -556,8 +556,9 @@ final class SkyPaint {
         // The clock and temperature use independent display cadences.
         if(show(2)){
             int elapsed=Orbit.durationKey(o.time/Flight.DAY);
-            if(systemAge==null||systemKey!=elapsed){
-                systemKey=elapsed;systemAge=(en?"System age   ":"星系已存在  ")+Orbit.durationText(elapsed,en);
+            if(systemAge==null||systemNumber!=o.counts.SystemNumber||systemKey!=elapsed){
+                systemKey=elapsed;systemNumber=o.counts.SystemNumber;
+                systemAge=o.counts.systemLabel(en)+(en?"    ·    Age ":"    ·    已存在 ")+Orbit.durationText(elapsed,en);
             }
             int key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);
             if(age==null||ageSerial!=o.serial||ageKey!=key){

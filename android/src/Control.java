@@ -485,6 +485,7 @@ public final class Control extends Activity {
             return;
         }
         revision=shown.revision;
+        title(shown.systemLabel(get("english",0)==1));
         int seen=0;for(long n:shown.Total)if(n!=0)seen++;
         LinearLayout bar=row(panel);
         bar.addView(label("本次已观测  "+seen+" / "+shown.Total.length+" 项",15,CYAN),weighted(46,2));

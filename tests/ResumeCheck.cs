@@ -56,6 +56,8 @@ class ResumeCheck {
                 for(int i=0;i<12;i++){
                     if(i>0)Checkpoint.Switch(scene,folder,i/3,i%3,false);
                     Check(scene.U.Time==0&&scene.U.Civilization==1&&scene.U.Book.Used==0&&scene.History.Count==0,"not a fresh slot");
+                    Check(scene.U.Counts.SystemNumber==1,"fresh combination must start at one");
+                    scene.U.Counts.SystemNumber=100+i;
                     scene.U.Advance(.2+i*.023);
                     stamps[i]=scene.U.Time;
                     scene.U.Book.Finish(i+1,1,i+1,"test");
@@ -65,12 +67,13 @@ class ResumeCheck {
                 for(int i=0;i<12;i++){
                     Checkpoint.Switch(scene,folder,i/3,i%3,true);
                     Check(scene.U.Time==stamps[i]&&scene.O.Mode==i/3&&scene.O.EvolutionMode==i%3,"wrong slot");
+                    Check(scene.U.Counts.SystemNumber==100+i,"system number from a different slot");
                     Check(scene.U.Book.Number[0]==i+1&&scene.History.Peek()=="orbit "+i&&scene.U.Counts.Total[2]==100+i,"mixed records");
                 }
                 Check(Directory.GetFiles(folder).Length==12,"save limit");
                 var other=File.ReadAllBytes(Checkpoint.Slot(folder,0,2));
                 Checkpoint.Switch(scene,folder,0,0,false);
-                Check(scene.U.Time==0&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
+                Check(scene.U.Time==0&&scene.U.Counts.SystemNumber==1&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
                 Check(other.SequenceEqual(File.ReadAllBytes(Checkpoint.Slot(folder,0,2))),"other slot overwritten");
                 Checkpoint.Switch(scene,folder,0,2,true);
                 string corrupt=Checkpoint.Slot(folder,2,1);
@@ -105,8 +108,19 @@ class ResumeCheck {
                 Console.WriteLine("Full trail ring, {0} points, {1} bytes",a.U.Count,new FileInfo(path).Length);
                 using(var b=new Scene(800,450,Settings(0,1))){
                     Check(Checkpoint.Load(b,path),"full ring load");Equal(a,b,path);
+                    // The 3.0.6 header carried time and civilization but no system number.
+                    byte[] current=File.ReadAllBytes(path);
+                    var legacy=current.Take(16).Concat(current.Skip(20)).ToArray();
+                    legacy[0]=1;
+                    using(var sha=System.Security.Cryptography.SHA256.Create())
+                        sha.ComputeHash(legacy,0,legacy.Length-32).CopyTo(legacy,legacy.Length-32);
+                    File.WriteAllBytes(path,legacy);
+                    Check(Checkpoint.Summary(path,false).Contains("星系 01")&&Checkpoint.Load(b,path)
+                        &&b.U.Counts.SystemNumber==1&&b.U.Time==a.U.Time,"legacy progress");
+                    Equal(a,b,path);
                     a.RestartLive();Checkpoint.Save(a,path);
-                    Check(Checkpoint.Load(b,path)&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
+                    Check(Checkpoint.Summary(path,false).Contains("星系 02"),"slot system label");
+                    Check(Checkpoint.Load(b,path)&&b.U.Counts.SystemNumber==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
                     Equal(a,b,path);
                 }
                 using(var b=new Scene(800,450,Settings(1,1))){

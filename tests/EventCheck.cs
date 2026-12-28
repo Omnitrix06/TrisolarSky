@@ -42,6 +42,7 @@ class EventCheck {
                 var sum=new long[EventCounts.Names.Length];
                 for(int j=0;j<7;j++){
                     live=scene.Live;
+                    Check(live.Counts.SystemNumber==j+1,"one system number per orbit, not per preview or civilization");
                     if(j==6){
                         live.Advance(.01);live.Encounter(7);
                         using(var win=new CountWindow(()=>scene,()=>false){ShowInTaskbar=false,Opacity=0}){
@@ -69,10 +70,12 @@ class EventCheck {
                 Check(sum[EventCounts.REBIRTH]==1&&sum[EventCounts.BREAK]>0&&sum[EventCounts.DEATH]>0,"series");
                 scene.StartSample(1,false);
                 scene.Live.Counts.Clear();scene.EndSample();
+                Check(scene.Live.Counts.SystemNumber==8,"preview and clear must preserve system number");
                 Check(scene.Live.Counts.Total.Sum()==0&&scene.Live.Counts.Current.Sum()==0,"clear from preview");
                 scene.Live.Advance(.0001);Check(scene.Live.Counts.Total.Sum()==0,"continuation after reset");
                 scene.Live.Advance(5.1);
                 long a=scene.Live.Counts.Total[EventCounts.TRIPLE];scene.NewSystem();
+                Check(scene.Live.Counts.SystemNumber==9,"manual system number");
                 Check(a>0&&scene.Live.Counts.Total[EventCounts.TRIPLE]==a&&scene.Live.Counts.Current[EventCounts.TRIPLE]==0,"manual");
             }
             Console.WriteLine("PASS 40 counters, 7 systems, physical events, speed, previews, rollover, reset");return 0;

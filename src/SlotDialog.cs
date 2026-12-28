@@ -85,7 +85,8 @@ namespace Trisolar {
                         int m=i,p=j,x=129+206*j;
                         if(i==app.o.Mode&&j==app.o.EvolutionMode){
                             var live=app.surface.World.Live;
-                            TextLine(L("当前实况","Live")+"   ·   "+live.YearText+L(" 年"," yr")+"\n"+L("第 ","#")+live.Civilization+L(" 号文明",""),x,y,198,55,accent,false,true);
+                            TextLine(Checkpoint.Identifiers(live.Counts.SystemNumber,live.Civilization,en)+"\n"+
+                                L("实况","Live")+"   ·   "+live.YearText+L(" 年"," yr"),x,y,198,55,accent,false,true);
                             continue;
                         }
                         string path=Checkpoint.Slot(app.progressFolder,i,j);
@@ -102,7 +103,7 @@ namespace Trisolar {
             void Prompt(Wallpaper app){
                 string path=Checkpoint.Slot(app.progressFolder,Mode,Policy);
                 TextLine(orbits[Mode]+"    /    "+policies[Policy],24,15,472,36,ink,true);
-                TextLine(Checkpoint.Summary(path,en)+"     ·     "+File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm"),24,59,472,32,accent);
+                TextLine(Checkpoint.Summary(path,en,true)+"     ·     "+File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm"),24,59,472,32,accent);
                 TextLine(L("继续演化会恢复这份星系和文明记录。\n新开存档会覆盖这一个组合的进度，从第 0 年开始。",
                     "Continue restores the orbit and civilization.\nNew save replaces only this combination, starting at year 0."),24,94,472,58,muted);
                 AcceptButton=ActionButton(L("继续演化","Continue"),24,169,154,39,DialogResult.Yes,true);

@@ -10,7 +10,7 @@ namespace Trisolar {
     // Only called on startup and shutdown. Fixed layout and fixed-size buffers.
     // Never construct types or allocate arrays based on names or shapes in the file.
     sealed class Checkpoint {
-        const int Version=1,Limit=524288;
+        const int Version=2,Limit=524288;
         readonly BinaryWriter writer;
         readonly BinaryReader reader;
         internal bool Loading {get{return reader!=null;}}
@@ -48,28 +48,39 @@ namespace Trisolar {
             Require(mode>=0&&mode<4&&policy>=0&&policy<3);
             return Path.Combine(folder,"orbit-"+mode+"-"+policy+".bin");
         }
-        internal static string Summary(string path,bool en){
+        internal static string Identifiers(int system,int civilization,bool en){
+            return (en?"System ":"星系 ")+system.ToString("D2")+(en?"  ·  CIV ":"  ·  文明 ")+civilization.ToString("D2");
+        }
+        internal static string Summary(string path,bool en,bool singleLine=false){
             // The grid only needs the small fixed header. Validate the entire file before use.
             try{
                 using(var r=new BinaryReader(File.OpenRead(path))){
-                    Require(r.ReadInt32()==Version);
+                    int version=r.ReadInt32();Require(version==1||version==Version);
                     double years=r.ReadDouble();int id=r.ReadInt32();
-                    return years.ToString("F2")+(en?" yr   ·   #":" 年   ·   第 ")+id+(en?"":" 号文明");
+                    int system=version==1?1:r.ReadInt32();
+                    Require(system>0);
+                    return Identifiers(system,id,en)+(singleLine?"   ·   ":"\n")+years.ToString("F2")+(en?" yr":" 年");
                 }
             }catch(IOException){return en?"Unreadable save":"进度不可读";}
             catch(UnauthorizedAccessException){return en?"No access":"无法访问";}
         }
-        void Header(Options o,Universe current){
+        int Header(Options o,Universe current){
             int version=Version,mode=o.Mode,policy=o.EvolutionMode,number=current.Civilization;
             double years=current.Years;
-            Take(ref version);Take(ref years);Take(ref number);Take(ref mode);Take(ref policy);
-            Require(version==Version&&mode==o.Mode&&policy==o.EvolutionMode);
+            Take(ref version);Take(ref years);Take(ref number);
+            Require(version==1||version==Version);
+            // 3.0.6 had no system counter. Seeds can repeat, so start at one for those saves.
+            int system=Loading?1:current.Counts.SystemNumber;
+            if(version>=2)Take(ref system);
+            Take(ref mode);Take(ref policy);
+            Require(system>0&&mode==o.Mode&&policy==o.EvolutionMode);
             Take(ref o.MassModel);Take(ref o.Custom);Take(ref o.Elements);
             Take(ref o.LightA);Take(ref o.LightB);Take(ref o.LightC);
             Take(ref o.EscapeAU);Take(ref o.Cage);
             Require(o.MassModel>=0&&o.MassModel<3&&o.EscapeAU>=1&&o.EscapeAU<=2000
                 &&o.LightA>=0&&o.LightA<=20&&o.LightB>=0&&o.LightB<=20&&o.LightC>=0&&o.LightC<=20
                 &&(!o.Custom||Elements.Read(o.Elements,new Flight())));
+            return system;
         }
         internal static void Save(Scene scene,string path){
             if(!scene.O.ResumeEvolution)return;
@@ -104,8 +115,8 @@ namespace Trisolar {
                 using(var r=new BinaryReader(new MemoryStream(data,false))){
                     var stream=new Checkpoint(r);
                     var o=new Options{Mode=mode<0?scene.O.Mode:mode,EvolutionMode=policy<0?scene.O.EvolutionMode:policy};
-                    stream.Header(o,scene.Live);
-                    scene.Transfer(stream,o);
+                    int system=stream.Header(o,scene.Live);
+                    scene.Transfer(stream,o,system);
                 }
             }
             return true;
@@ -125,7 +136,7 @@ namespace Trisolar {
         internal void End(){if(Loading)Require(reader.BaseStream.Position==reader.BaseStream.Length);}
     }
     sealed partial class Scene {
-        internal void Transfer(Checkpoint s,Options target){
+        internal void Transfer(Checkpoint s,Options target,int system=1){
             // A demonstration must never replace the suspended live system.
             var u=s.Loading?new Universe(target.Mode==3?2:target.Mode,1,0,1,target):Live;
             double orbit=Example<0?angle:savedAngle,span=Example<0?extent:savedExtent;
@@ -137,6 +148,7 @@ namespace Trisolar {
             if(!s.Loading)return;
             Checkpoint.Require(span>0&&wait>=0&&u.Mode==(target.Mode==3?2:target.Mode)
                 &&u.F.Path.Policy==target.EvolutionMode&&u.Custom==target.Custom);
+            u.Counts.SystemNumber=system;
             EndSample();QuickPage=0;
             O.Mode=target.Mode;O.EvolutionMode=target.EvolutionMode;
             O.MassModel=target.MassModel;O.Custom=target.Custom;O.Elements=target.Elements;

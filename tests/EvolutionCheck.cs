@@ -26,7 +26,7 @@ class EvolutionCheck {
             Check(sc.Waiting&&sc.U==first&&sc.U.Time==t,"manual hold after death");
             policy.ContinueAfterDeath=true;sc.ConfigureEvolution();
             sc.Advance((8/Flight.YEAR-t)/Universe.Rate,false);
-            Check(!sc.Waiting&&sc.U==first&&first.Civilization==2&&!first.Dead,"same planet rebirth");
+            Check(!sc.Waiting&&sc.U==first&&first.Civilization==2&&first.Counts.SystemNumber==1&&!first.Dead,"same planet rebirth");
             policy.ContinueAfterDeath=false;policy.Manual=false;
             sc.NewSystem();var prior=sc.U;prior.Advance(8/Flight.YEAR,true);
             sc.Advance(.55,false);

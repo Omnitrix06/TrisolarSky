@@ -160,7 +160,7 @@ namespace Trisolar
         public Hud(int width,int height,float s)
         {
             w=width;h=height;scale=s;
-            clock=new Layer(460,176,s); summary=new Layer(460,68,s);systemAge=new Layer(260,28,s);
+            clock=new Layer(460,176,s); summary=new Layer(460,68,s);systemAge=new Layer(320,28,s);
             status=new Layer(338,134,s);
             signal=new Layer(680,78,s);
             velocity=new Layer(240,134,s); graph=new Layer(388,70,s);marker=new Layer(246,110,s);
@@ -228,9 +228,9 @@ namespace Trisolar
             long key=days<365?(long)days:-(long)Math.Round(days*100/365.25,MidpointRounding.AwayFromZero);
             if(lastSystemAge==key)return;
             lastSystemAge=key;
-            systemAge.Redraw(g=>Label(g,(o.English?"System age   ":"星系已存在  ")+
+            systemAge.Redraw(g=>Label(g,u.Counts.SystemLabel(o.English)+(o.English?"     ·     Age ":"     ·     已存在 ")+
                 (key<0?(-key*.01).ToString("F2")+(o.English?" yr":" 年"):key+(o.English?" days":" 日")),
-                130,14,15,"Microsoft YaHei UI",Muted,170));
+                160,14,15,"Microsoft YaHei UI",Muted,170));
         }
         void Summary(Universe u,Options o)
         {
