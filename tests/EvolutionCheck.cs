@@ -14,7 +14,7 @@ class EvolutionCheck {
     }
     [STAThread] static void Main(){
         Surface.SetProcessDPIAware();
-        var policy=Setup(23);
+        var policy=Setup(627,Evolution.Natural);policy.MassModel=0;
         Check(policy.ContinueAfterDeath,"default continues");
         using(var sc=new Scene(800,450,policy)){
             var first=sc.U;
@@ -26,11 +26,11 @@ class EvolutionCheck {
             Check(sc.Waiting&&sc.U==first&&sc.U.Time==t,"manual hold after death");
             policy.ContinueAfterDeath=true;sc.ConfigureEvolution();
             sc.Advance((8/Flight.YEAR-t)/Universe.Rate,false);
-            Check(!sc.Waiting&&sc.U==first&&first.Civilization==2&&first.Counts.SystemNumber==1&&!first.Dead,"same planet rebirth");
+            Check(!sc.Waiting&&sc.U==first&&first.Civilization==1&&first.Counts.SystemNumber==1&&first.Dead&&first.Time>t,"continue without premature rebirth");
             policy.ContinueAfterDeath=false;policy.Manual=false;
             sc.NewSystem();var prior=sc.U;prior.Advance(8/Flight.YEAR,true);
             sc.Advance(.55,false);
-            Check(sc.U!=prior&&sc.U.Seed==24&&sc.U.Civilization==2&&sc.U.Time==0,"automatic next system after loss");
+            Check(sc.U!=prior&&sc.U.Seed==628&&sc.U.Civilization==2&&sc.U.Time==0,"automatic next system after loss");
         }
         var old=Start(3,Evolution.Loop);
         var run=Start(3,Evolution.Novel);
@@ -61,9 +61,9 @@ class EvolutionCheck {
         Console.WriteLine("Seed 1: breakup at {0:F2} yr, natural reached {1:F2}",broken.Years,same.Years);
         var home=Start(23,Evolution.Novel);
         home.Advance(6/Flight.YEAR);
-        Check(home.Dead&&!home.Escape&&!home.Shattered,"death not a reset");
+        Check(!home.Dead&&!home.Escape&&!home.Shattered&&home.Water==0,"cold storage");
         home.Advance(2/Flight.YEAR);
-        Check(home.Civilization==2&&!home.Dead&&home.Seed==23,"same planet rebirth");
+        Check(home.Civilization==1&&!home.Dead&&home.Seed==23&&home.Rehydrations>0&&home.Book.Used==0,"same civilization after winter");
         using(var sc=new Scene(1280,720,Setup(1))){
             var first=sc.U;
             first.Advance(19/Flight.YEAR);sc.Advance(.6,false);

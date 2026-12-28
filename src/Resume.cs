@@ -10,7 +10,8 @@ namespace Trisolar {
     // Only called on startup and shutdown. Fixed layout and fixed-size buffers.
     // Never construct types or allocate arrays based on names or shapes in the file.
     sealed class Checkpoint {
-        const int Version=2,Limit=524288;
+        const int Version=3,Limit=524288;
+        internal bool OldClimate {get;private set;}
         readonly BinaryWriter writer;
         readonly BinaryReader reader;
         internal bool Loading {get{return reader!=null;}}
@@ -55,7 +56,7 @@ namespace Trisolar {
             // The grid only needs the small fixed header. Validate the entire file before use.
             try{
                 using(var r=new BinaryReader(File.OpenRead(path))){
-                    int version=r.ReadInt32();Require(version==1||version==Version);
+                    int version=r.ReadInt32();Require(version>=1&&version<=Version);
                     double years=r.ReadDouble();int id=r.ReadInt32();
                     int system=version==1?1:r.ReadInt32();
                     Require(system>0);
@@ -68,7 +69,8 @@ namespace Trisolar {
             int version=Version,mode=o.Mode,policy=o.EvolutionMode,number=current.Civilization;
             double years=current.Years;
             Take(ref version);Take(ref years);Take(ref number);
-            Require(version==1||version==Version);
+            Require(version>=1&&version<=Version);
+            OldClimate=version<3;
             // 3.0.6 had no system counter. Seeds can repeat, so start at one for those saves.
             int system=Loading?1:current.Counts.SystemNumber;
             if(version>=2)Take(ref system);
@@ -182,7 +184,12 @@ namespace Trisolar {
             s.Take(ref LocalTemperature); s.Take(ref Air); s.Take(ref Water); s.Take(ref Damage); s.Take(ref Progress);
             s.Take(ref Dehydrations); s.Take(ref Rehydrations); s.Take(ref Extinctions);
             s.Take(ref DeathCause); s.Take(ref State); s.Take(ref relief); s.Take(ref stress); s.Take(ref sterile);
-            s.Take(ref safe); s.Take(ref loss); s.Take(ref ground); s.Take(ref bulk); s.Take(ref shelter); s.Take(ref thin);
+            s.Take(ref safe); s.Take(ref seasons); s.Take(ref ground); s.Take(ref bulk); s.Take(ref shelter); s.Take(ref thin);
+            // Legacy exposure damage and timers had different meanings. Never revive a recorded death.
+            if(s.OldClimate){
+                safe=relief=seasons=stress=sterile=0;
+                if(!Dead){Damage=0;if(!shelter&&Water>=1)State="维持生存";}
+            }
             s.Take(Log);
             Checkpoint.Require(Count>0&&Count<=Capacity&&Head>=0&&Head<Capacity&&Civilization>0
                 &&Host>=-1&&Host<3&&LastHost>=-1&&LastHost<3&&pending>=-1&&pending<3);

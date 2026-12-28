@@ -17,6 +17,7 @@ class ResumeCheck {
     static void Roundtrip(int mode,int seed,string path){
         using(var a=new Scene(800,450,Settings(mode,seed)))
         using(var b=new Scene(800,450,Settings(mode,1))){
+            if(mode==2){a.O.MassModel=0;a.O.EvolutionMode=Evolution.Natural;b.O.EvolutionMode=Evolution.Natural;a.NewSystem();}
             a.Advance(.019,false);
             a.U.Advance((mode==2?8:1.25)/Flight.YEAR);
             a.History.Enqueue("过去的星系");
@@ -27,7 +28,7 @@ class ResumeCheck {
             Equal(a,b,path);
             for(int i=0;i<90;i++){a.Advance(1.0/60,false);b.Advance(1.0/60,false);}
             Equal(a,b,path);
-            if(mode==2)Check(b.U.Civilization>=2&&b.U.Book.Used>0,"rebirth and ranking");
+            if(mode==2)Check(b.U.Dead&&b.U.Civilization==1&&b.U.Book.Used==1,"reconstruction and ranking");
             Console.WriteLine("Mode {0}, {1} years, {2} bytes, {3} points",mode,b.U.YearText,new FileInfo(path).Length,b.U.Count);
         }
     }
@@ -100,7 +101,7 @@ class ResumeCheck {
             var book=new Chronicle();
             book.Finish(7,1,365.25,"cold");book.Finish(8,1,182.625,"hot");
             Check(book.Lifespan(0,false)==1.0.ToString("F2")+" 年"&&book.Lifespan(1,true)==.5.ToString("F2")+" yr","year format");
-            for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?23:1,path);
+            for(int i=0;i<4;i++)Roundtrip(i,i==3?740:i==2?627:1,path);
             Encounter(false,path);Encounter(true,path);
             using(var a=new Scene(800,450,Settings(0,1))){
                 a.U.Advance(21);
@@ -117,7 +118,7 @@ class ResumeCheck {
                     File.WriteAllBytes(path,legacy);
                     Check(Checkpoint.Summary(path,false).Contains("星系 01")&&Checkpoint.Load(b,path)
                         &&b.U.Counts.SystemNumber==1&&b.U.Time==a.U.Time,"legacy progress");
-                    Equal(a,b,path);
+                    Check(b.U.Progress==a.U.Progress&&b.U.Water==a.U.Water,"legacy civilization");
                     a.RestartLive();Checkpoint.Save(a,path);
                     Check(Checkpoint.Summary(path,false).Contains("星系 02"),"slot system label");
                     Check(Checkpoint.Load(b,path)&&b.U.Counts.SystemNumber==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");

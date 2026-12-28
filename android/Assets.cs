@@ -27,7 +27,7 @@ static class Assets {
             for(int bank=0;bank<7;bank++)foreach(int seed in seeds){
                 int m=bank<3?bank:(bank-3)%2*2;
                 var settings=bank<3?null:new Options{Mode=m,MassModel=1+(bank-3)/2};
-                var u=new Universe(m,seed,0,1,settings);
+                var u=seed==ExampleOrbit.RecoverySeed?ExampleOrbit.Recovery(0):new Universe(m,seed,0,1,settings);
                 foreach(V p in u.P.Concat(u.Speed)){stream.Write(p.X);stream.Write(p.Y);stream.Write(p.Z);}
                 foreach(var mass in u.Mass)stream.Write(mass);
             }
@@ -37,7 +37,7 @@ static class Assets {
             .Select(row=>row.Replace("|","\\n"))));
         File.WriteAllText(Path.Combine(root,"gen/Seeds.java"),"package app.trisolar.sky; final class Seeds {"+
           "static String guide(int page){return new String[]{"+string.Join(",",guides.Select(x=>"\""+x+"\""))+"}[page];}"+
-          "static final int[] ALL={"+string.Join(",",seeds)+"}, SERIES={"+string.Join(",",curated)+"}, ID={"+string.Join(",",orbit.Select(x=>x.Seed))+"};"+
+          "static final int RECOVERY="+ExampleOrbit.RecoverySeed+";static final int[] ALL={"+string.Join(",",seeds)+"}, SERIES={"+string.Join(",",curated)+"}, ID={"+string.Join(",",orbit.Select(x=>x.Seed))+"};"+
           "static final double[] START={"+string.Join(",",orbit.Select(x=>x.Start))+"}, SPEED={"+string.Join(",",orbit.Select(x=>x.Speed))+"};"+
           "static final String[] TITLE={"+string.Join(",",orbit.Select(x=>"\""+x.Title+"\""))+"};}");
     }

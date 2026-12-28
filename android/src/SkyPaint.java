@@ -576,10 +576,11 @@ final class SkyPaint {
             labels=ms/350;
             if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?"Free":Orbit.HOST[o.host]):
                 o.era()+"    "+(o.host<0?"自由漂移":"环绕 "+Orbit.HOST[o.host]);
-            if(show(3))stage=en?Terms.Text(Orbit.LIFE[o.life]):(o.life>=4?"毁于":"")+Orbit.LIFE[o.life];
+            if(show(3))stage=en?Terms.Text(o.lifeText()):(o.life>=4?"毁于":"")+o.lifeText();
             if(show(8)){
                 String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();
                 if(world.demo==7&&o.debris==null&&o.counts.Current[EventCounts.PASS]!=0)event=(o.f.LastFraction<.99?"部分剥离":"完整幸存")+"   "+round(o.f.LastFraction*100)+"%";
+                if(world.demo==9)event=world.preroll>0?"演算中…":o.serial>1?"新文明诞生":"等待重建";
                 if(world.demo>=10)event=world.preroll>0?"演算中…":o.f.Path.Ejected>=0?o.state():world.demo==10?
                     "γ "+round(Orbit.norm(o.p,6)*Flight.AU*10)/10.+" AU"+(o.f.Path.Returns>0?" 已返回":""):world.demo==11?"主星更替 "+o.transfers:"α "+round(Orbit.norm(o.p,0)*Flight.AU*10)/10.+" AU";
                 banner=world.demo<0||world.demo==7?event:"演示   /   "+world.title()+"   ·   "+event;

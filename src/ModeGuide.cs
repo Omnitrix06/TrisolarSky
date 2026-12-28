@@ -36,13 +36,13 @@ namespace Trisolar {
                 "Novel|Distant stars may return. A bound pair and a third star escaping for at least two years with 20% more separation can end the system.",
                 "Natural|Continue after stellar escape. You may see a binary, an escaping star or a wandering planet for a long time.",
                 "Loop|Any body crossing the observation radius ends the system. The optional cage reflects bodies at the boundary instead.",
-                "All three|Collision, ingestion or full disruption ends the system. Turn off After loss to end on extinction too. Manual restart holds the result."
+                "All three|Collision or planet loss ends the system. Dormancy protects life. After a fire, rebuilding takes at least 100 years if enabled."
             }:new[]{
                 "星系演化|决定什么时候结束当前星系",
                 "小说模式|越过观测半径后继续追踪。若两星仍互相束缚，第三颗达到逃逸条件至少 2 个模拟年，且距离再增至少 20%，判定三星瓦解，结束本轮。",
                 "自然演化|恒星逃逸后也继续计算。你可能长期看到双星和远去的第三颗恒星，也可能看到行星流浪或重新被捕获。",
                 "循环观赏|任何天体越过观测半径就结束本轮，默认半径为 10.75 AU。仅此模式可打开引力牢笼，让天体在边界人为反弹。",
-                "共同规则|恒星相撞、行星被吞噬或完全解体会结束本轮。默认文明毁灭后等待重生，关闭继续演化则结束本轮。手动重启会保留终局。"
+                "共同规则|恒星相撞或行星毁灭即结束。脱水可长期避险。干仓焚毁后，继续演化至少百年才可能重建，关闭则结束。"
             };
         }
     }

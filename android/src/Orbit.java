@@ -11,7 +11,7 @@ final class Orbit {
     static final int CAP=482, SAMPLE=48;
     static int trailSamples(int seconds){return Math.min(CAP,1+(int)Math.round(seconds*RATE/(SAMPLE*DT)));}
     static final String[] HOST={"α","β","γ"};
-    static final String[] LIFE={"生存繁衍","正在脱水","脱水休眠","浸泡复苏","极寒","高温","缺氧","潮汐撕裂","恒星吞噬"};
+    static final String[] LIFE={"生存繁衍","正在脱水","脱水休眠","浸泡复苏","极寒","干仓焚毁","缺氧","潮汐撕裂","恒星吞噬"};
     final Flight f=new Flight();
     final double[] p=f.P,v=f.V,m=f.M,dir=new double[9],
         grav=new double[9],g=new double[3],r=new double[3],alt=new double[3],
@@ -24,7 +24,7 @@ final class Orbit {
     final int mode,seed;
     int steps,head,count,host=-1,last=-1,pending=-1,fly,still,visible,serial=1,life,transfers,soaks;
     double left,time,flux,local,tide,spread,travel,dwell,sweep,bound,lost,degree,ground,
-        air=1,water=1,stress,relief,damage,safe,loss,born,died,progress,ending,angle;
+        air=1,water=1,stress,relief,damage,safe,seasons,born,died,progress,ending,angle;
     boolean stable,aligned,triple,gone,broken,shelter;
     double closeSeconds=6;
     final double[] sunlight=new double[9];
@@ -97,6 +97,7 @@ final class Orbit {
         if(light!=null)System.arraycopy(light,0,f.Lum,0,3);
         custom=parse(initial,f);
         if(!custom&&mode>=2&&seed>=9001&&seed<=9005)f.Preset(seed);else f.Init();
+        if(seed==Seeds.RECOVERY)f.Path.Configure(Evolution.Natural);
         observe(0);
         degree=ground=min(580,max(100,pow(flux*1361*.7/4/(5.670374419e-8*.61),.25)));
         grid=new ClimateGrid(degree);
@@ -325,34 +326,49 @@ final class Orbit {
         air=clamp(air*exp(-strip*dt)+(strip==0&&temp<85?.022*dt:0));
         if(air<.32&&!thin){thin=true;counts.Hit(EventCounts.THIN);}
         if(air>.55&&thin){thin=false;counts.Hit(EventCounts.AIR);}
-        sterile=grid.Habitable<.001&&(temp>110||temp< -110||air<.1)?sterile+dt:max(0,sterile-dt*.35);
-        if(!eco&&sterile>1.6){eco=true;counts.Hit(EventCounts.ECO);note("生态崩溃");}
-        boolean risk=temp< -12||temp>48||surface<=-68||surface>=108||tide>=.12||air<=.38||still!=0||(triple&&flux>1.48);
-        safe=risk?0:safe+dt;
-        if(eco&&safe>2.5&&grid.Habitable>.4){eco=false;counts.Hit(EventCounts.GREEN);note("生态恢复");}
+        society(dt);
+    }
+    void society(double dt){
+        final double day=Flight.DAY,temp=temp();
+        boolean warning=still!=0||(triple&&flux>1.48);
+        boolean danger=warning||temp< -12||temp>48||air<=.38||tide>=.12||grid.Habitable<.20;
+        boolean warm=stable&&!danger&&temp>=0&&temp<=40&&air>.50&&grid.Habitable>=.35;
+        safe=warm?safe+dt:0;
+        boolean barren=grid.Habitable<.001&&(temp>110||air<.10);
+        sterile=barren?sterile+dt:max(0,sterile-dt*.35);
+        if(!eco&&sterile*Flight.YEAR>=1){eco=true;seasons=0;counts.Hit(EventCounts.ECO);note("生态崩溃");}
+        if(eco&&safe>=180*day&&grid.Habitable>.40&&(life<4||(time-died)*Flight.YEAR>=1000)){
+            eco=false;sterile=0;counts.Hit(EventCounts.GREEN);note("生态恢复");
+        }
         if(life>=4){
-            if(!eco&&safe>.82&&time-died>.96&&air>.42){
-                serial++;note("文明重生");counts.Hit(EventCounts.REBIRTH);life=0;born=time;water=1;damage=progress=stress=relief=loss=0;shelter=false;
+            if(warm&&!eco)seasons+=dt;
+            if(!eco&&(time-died)*Flight.YEAR>=100&&seasons*Flight.YEAR>=5&&safe>=90*day){
+                serial++;note("文明重生");counts.Hit(EventCounts.REBIRTH);
+                life=0;born=time;water=1;damage=progress=stress=seasons=0;relief=30*day;shelter=false;
             }
             return;
         }
-        stress=risk?stress+dt:0;relief=risk?0:relief+dt;
-        if(!shelter&&(stress>.045||tide>.2||still!=0)){shelter=true;counts.Hit(EventCounts.DRY);}
-        if(shelter&&relief>.19){shelter=false;counts.Hit(EventCounts.SOAK);}
-        double old=water;water=clamp(water+(shelter?-5.4:3.6)*dt);
+        stress=(!stable||danger||eco)?stress+dt:0;
+        boolean urgent=warning||tide>=.20||air<.26||temp< -40||temp>70;
+        if(!shelter&&(urgent||stress>=(danger?1:7)*day||water<1&&!warm)){
+            shelter=true;counts.Hit(EventCounts.DRY);
+        }
+        if(shelter&&!eco&&safe>=30*day){shelter=false;counts.Hit(EventCounts.SOAK);}
+        double old=water;
+        water=clamp(water+dt/day*(shelter?(urgent?-2:-.5):.5));
         if(old>0&&water==0)counts.Hit(EventCounts.SLEEP);
         if(old<1&&water==1){soaks++;counts.Hit(EventCounts.AWAKE);}
-        life=shelter?(water>0?1:2):(water<1?3:0);
-        double hot=max(0,(temp-95)/115),cold=max(0,(-82-temp)/85),vac=max(0,(.26-air)*9);
-        double harm=(hot+cold+vac)*(.53+.94*water);
-        loss=harm>.03?loss+dt:0;damage=clamp(damage+dt*(harm*1.86-(harm<.03?.42:0)));
-        if(damage>=1&&loss>.055){
-            life=vac>=max(hot,cold)?6:cold>hot?4:5;died=time;water=safe=0;closeSeconds=0;
-            counts.Hit(EventCounts.DEATH);
-            recordDeath();counts.Hit(life==6?EventCounts.VACUUM:life==4?EventCounts.COLD:EventCounts.HOT);
+        double coolest=grid.Min-273.15;
+        damage=clamp(damage+dt/day*(max(0,coolest-200)/1000-(coolest<100?.05:0)));
+        if(damage>=1){
+            life=5;died=time;water=safe=seasons=0;closeSeconds=0;
+            note("干仓焚毁");counts.Hit(EventCounts.DEATH);recordDeath();counts.Hit(EventCounts.HOT);return;
         }
-        if(life==0)progress+=dt*(stable?1:.45);
+        life=shelter?(water>0?1:2):(water<1?3:0);
+        relief=life==0&&!eco&&warm?relief+dt:0;
+        if(relief>=30*day&&safe>=60*day)progress+=dt*Flight.YEAR*grid.Habitable/125;
     }
+    String lifeText(){return life==0&&(relief<30*Flight.DAY||safe<60*Flight.DAY)?"维持生存":LIFE[life];}
     boolean hit(int n){
         switch(n){
             case 0:return triple;case 1:return aligned;case 2:return still!=0;

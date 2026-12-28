@@ -14,7 +14,7 @@ class EventCheck {
         Check(n[EventCounts.RELEASE]==u.Captures-(u.Host>=0?1:0),"release");
         Check(n[EventCounts.DEATH]==u.Extinctions&&n[EventCounts.DEATH]==n.Skip(EventCounts.COLD).Take(4).Sum()+n[EventCounts.BURN],"death causes");
         Check(n[EventCounts.DRY]==u.Dehydrations&&n[EventCounts.AWAKE]==u.Rehydrations,"water");
-        Check(n[EventCounts.BREAK]==(u.F.Dispersed?1:0)&&n[EventCounts.EXIT]==(u.F.Escaped?1:0),"terminal");
+        Check(n[EventCounts.BREAK]==(u.F.Dispersed?1:0)&&n[EventCounts.EXIT]==(u.F.Escaped?1:u.F.Path.Departures),"terminal");
     }
     [STAThread] public static int Main(){
         try{
@@ -67,7 +67,7 @@ class EventCheck {
                     for(int k=0;k<110&&scene.Live==live;k++)scene.Advance(.1,false);
                     Check(scene.Live!=live&&scene.Live.Counts.Current[EventCounts.DEATH]==0,"rollover");
                 }
-                Check(sum[EventCounts.REBIRTH]==1&&sum[EventCounts.BREAK]>0&&sum[EventCounts.DEATH]>0,"series");
+                Check(sum[EventCounts.REBIRTH]==0&&sum[EventCounts.BREAK]>0&&sum[EventCounts.HOT]>0&&sum[EventCounts.DEATH]>0,"series");
                 scene.StartSample(1,false);
                 scene.Live.Counts.Clear();scene.EndSample();
                 Check(scene.Live.Counts.SystemNumber==8,"preview and clear must preserve system number");

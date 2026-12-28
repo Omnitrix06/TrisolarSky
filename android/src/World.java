@@ -91,7 +91,10 @@ final class World {
             now=create(2,PATH_IDS[n-10],0,1);
             now.f.Path.Configure(Evolution.Natural);
             preroll=YEARS[n-10]/Flight.YEAR;
-        }else now=create(2,Seeds.ID[n],Seeds.START[n],1);
+        }else{
+            preroll=Seeds.ID[n]==Seeds.RECOVERY?Seeds.START[n]:0;
+            now=create(2,Seeds.ID[n],preroll>0?0:Seeds.START[n],1);
+        }
     }
     void encounterDemo(int seed){
         if(owner)return;
@@ -104,7 +107,7 @@ final class World {
         if(paused&&demo<0)return;
         if(now.closeSeconds<6)now.closeSeconds+=dt;
         if(demo>=0){
-            if(demo>=10&&preroll>0){
+            if((demo>=10||now.seed==Seeds.RECOVERY)&&preroll>0){
                 // Warm up in small batches, never block the launcher on a whole orbit.
                 long stop=System.nanoTime()+3000000;
                 do{

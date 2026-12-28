@@ -13,8 +13,8 @@ class EvolutionMovie {
     const int W=1440,H=810,Fps=30,N=360;
     static int[] seeds={3,4,23,1};
     static double[] start={5.9,25.98,4.25,13.30},end={16.55,29.42,8.44,18.30};
-    static string[] headings={"远星回归","主星更替","文明重生","三星瓦解"};
-    static string[] captions={"观测半径  10.75 AU","行星在多颗恒星之间转移","同一颗行星上的第二次机会","按小说模式自动换星系"};
+    static string[] headings={"远星回归","主星更替","休眠与复苏","三星瓦解"};
+    static string[] captions={"观测半径  10.75 AU","行星在多颗恒星之间转移","熬过寒冬，保留原文明编号","按小说模式自动换星系"};
     static Color ice=Color.FromArgb(156,222,248),snow=Color.FromArgb(241,246,252),pale=Color.FromArgb(169,189,210);
     static Color[] hues={Color.FromArgb(255,204,124),Color.FromArgb(251,164,136),Color.FromArgb(121,233,198),ice};
     static Font font(float size,bool bold=false){return new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
@@ -40,7 +40,7 @@ class EvolutionMovie {
             line=u.Host<0?"蓝色行星暂时没有主星，仍受三颗恒星的引力影响。":"蓝色行星当前环绕 "+Universe.Stars[u.Host]+"，其余两颗恒星仍在扰动轨道。";
         }else if(n==2){
             metric="第 "+u.Civilization+" 号文明";detail=u.Dead?"毁于"+u.DeathCause:u.State;
-            line=u.Civilization>1?"约 2.99 年后，新文明在原来的行星上诞生。":u.Dead?"文明已毁灭。行星仍然完整，轨道与气候继续演算。":"温度正在变化。请留意文明编号和蓝色行星。";
+            line=u.Rehydrations>0?"原文明已完成浸泡，编号保持不变。":"严寒来临时，脱水者在干仓中等待温暖的恒纪元。";
         }else{
             metric=rolled?"新星系已生成":path.Ejected>=0?"判定三星瓦解":"α    "+(u.P[0].Length*Flight.AU).ToString("F2")+" AU";
             detail=rolled?"初值 02   /   重新演算":path.Ejected>=0?"α 逃逸   /   β 与 γ 互绕":"持续跟踪远离中的 α";

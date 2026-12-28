@@ -19,7 +19,15 @@ namespace Trisolar
             new ExampleOrbit("三星瓦解",1,13.3/Flight.YEAR,2.8,u=>u.F.Path.Ejected>=0)
         };
         internal static ExampleOrbit Get(int i){return i<All.Length?All[i]:Paths[i-All.Length];}
+        // A separate replay with two receding hot stars. No deaths, clock offsets or
+        // recoveries are scripted. The other star retains the planet after the passage.
+        internal const int RecoverySeed=-9006;
+        internal static Universe Recovery(double start){
+            const string initial="4 0 0 3 0 0 110;4 0 0 -3 0 0 -110;1 0 0 0 0 0 0;1 .99 0 0 0 29 0";
+            return new Universe(2,RecoverySeed,start,1,new Options{Mode=2,Custom=true,Elements=initial,EvolutionMode=Evolution.Natural});
+        }
         internal Universe Create(int index,int encounter){
+            if(Seed==RecoverySeed&&encounter==0)return Recovery(Start);
             if(index<All.Length)return new Universe(2,encounter>0?encounter:Seed,encounter>0?0:Start);
             return new Universe(2,Seed,Start,1,new Options{Mode=2,MassModel=1,EvolutionMode=Evolution.Natural});
         }
@@ -29,11 +37,11 @@ namespace Trisolar
             new ExampleOrbit("飞星不动",4,9.55,.35,u=>u.StillMask!=0),
             new ExampleOrbit("主星更替",4,5.66,.70,u=>u.Transfers>0),
             new ExampleOrbit("恒乱交替",4,2.37,.68,u=>!u.Stable&&u.StableCount>0),
-            new ExampleOrbit("脱水与浸泡",740,1.39,.65,u=>u.Rehydrations>0),
+            new ExampleOrbit("脱水与浸泡",740,1.25,.22,u=>u.Rehydrations>0),
             new ExampleOrbit("大气流失",9005,.60,.7,u=>u.Air<.32),
             new ExampleOrbit("潮汐撕裂",9004,0,.5,u=>u.F.Dispersed),
-            new ExampleOrbit("文明毁灭",579,7.50,.78,u=>u.Dead),
-            new ExampleOrbit("文明重生",1036,11.09,.62,u=>u.Civilization>=2)
+            new ExampleOrbit("文明毁灭",627,6.65,.40,u=>u.Dead),
+            new ExampleOrbit("文明重生",RecoverySeed,158.40,.62,u=>u.Civilization>=2)
         };
     }
 
@@ -41,8 +49,9 @@ namespace Trisolar
     {
         // Curated initial conditions run from near t=0 at the user's own speed.
         // This mode does not use the demonstration windows or their pauses.
-        static readonly int[] eventSeeds={740,1036,158,9001,4,9002,9004};
+        static readonly int[] eventSeeds={740,627,158,9001,4,9002,9004};
         public static int NextEventSeed(int current){
+            if(current==1036)return 158; // 3.0.8 series save
             return eventSeeds[(Array.IndexOf(eventSeeds,current)+1)%eventSeeds.Length];
         }
         public int Example=-1;
@@ -62,7 +71,7 @@ namespace Trisolar
             Tour=tour;Observed=false;Example=index;clipClock=hold=0;
             PreviewFocus=close||encounter>0;
             preparing=null;
-            // Some examples start after 13,000 orbital steps. Keep presenting while they warm up.
+            // The recovery replay starts after about 190,000 orbital steps. Keep presenting while they warm up.
             if(Interactive&&encounter==0&&shot.Start>0){
                 preparing=Task.Factory.StartNew(()=>shot.Create(index,0));
                 return;

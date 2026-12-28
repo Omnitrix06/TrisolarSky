@@ -24,7 +24,7 @@ class SkyCheck
         Check(v.Transfers>=1&&v.StableCount>=1,"capture and exchange");
         var q=new Universe(2,158,9.05);
         Check(q.Alignments>0&&q.Tide<.1&&!q.Shattered,"alignment alone should not destroy the planet");
-        var y=new Universe(2,1036,11.45);
+        var y=ExampleOrbit.Recovery(159.20);
         Check(y.Extinctions==1 && y.Civilization==2 && !y.Dead,"second civilization");
         var w=new Universe(2,740,5.425);
         Check(w.Dehydrations>0&&w.Rehydrations>0 && w.Civilization==1,"dehydration and soaking");
@@ -75,7 +75,7 @@ class SkyCheck
                     Universe first=scene.U;
                     for(int i=0;i<400 && scene.U==first;i++)scene.Advance(.1,false);
                     Check(first.F.Escaped&&!first.Shattered&&first.Triples>0&&first.Rehydrations>0,"curated timeline");
-                    Check(scene.History.Count>0&&scene.U.Seed==1036,"automatic rollover");
+                    Check(scene.History.Count>0&&scene.U.Seed==627,"automatic rollover");
                     Console.WriteLine("Live timeline: first system escaped, archive retained, second system active");
                     panel.Close();
                 }

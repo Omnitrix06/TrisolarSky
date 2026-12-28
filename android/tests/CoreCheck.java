@@ -108,14 +108,27 @@ class CoreCheck {
         ranking.Finish(1,1,365.25,"cold");ranking.Finish(2,2,182.625,"heat");
         verify("1.00 年".equals(ranking.lifespan(0,false))&&"0.50 yr".equals(ranking.lifespan(1,true)),"ranking years");
         file=args[0];
-        Orbit loss=new Orbit(new FileInputStream(file),2,23,0,1,null,null,1);
-        loss.f.Path.Configure(Evolution.Novel);
+        Orbit winter=new Orbit(new FileInputStream(file),2,23,0,1,null,null,1);
+        winter.f.Path.Configure(Evolution.Novel);
+        winter.advance(6/Flight.YEAR);
+        verify(winter.life==2&&winter.water==0&&winter.damage==0,"long winter");
+        winter.advance(2/Flight.YEAR);
+        verify(winter.serial==1&&winter.soaks>0&&winter.book.Used==0,"same civilization");
+        Orbit store=make(2,1,0);store.stable=true;store.still=0;store.triple=false;
+        store.grid.Habitable=0;store.degree=store.grid.Min=453.15;
+        for(int j=0;j<40000;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
+        verify(store.life==2&&store.damage==0,"hot storage");
+        store.degree=store.grid.Min=573.15;
+        for(int j=0;j<100;j++){store.time+=Orbit.DT;store.society(Orbit.DT);}
+        verify(store.life==5&&store.book.Used==1,"dry stores burned");
+        Orbit loss=make(2,627,0);
+        loss.f.Path.Configure(Evolution.Natural);
         loss.advance(8/Flight.YEAR,false);
         verify(loss.ended(false)&&!loss.ended(true)&&loss.serial==1&&loss.book.Used==1,"optional end at death");
         double stopped=loss.time;loss.advance(.3,false);
         verify(loss.time==stopped,"hold after loss");
         loss.advance(8/Flight.YEAR-stopped,true);
-        verify(!loss.ended(true)&&loss.serial==2&&loss.counts.SystemNumber==1,"same system after rebirth");
+        verify(!loss.ended(true)&&loss.life==5&&loss.serial==1&&loss.counts.SystemNumber==1,"rebuilding takes time");
         power();pairs();
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
         verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
@@ -160,6 +173,7 @@ class CoreCheck {
             }
             System.out.printf("Demo %d hit %s time %.6f%n",n,o.hit(n),o.time);
             verify(o.hit(n),"event "+n);
+            if(n==9)verify(o.serial==2&&o.book.Used==1&&(o.time-o.died)*Flight.YEAR>=100&&o.counts.SystemNumber==1,"same system after reconstruction");
         }
         Orbit novel=new Orbit(new FileInputStream(file),2,1,0,1,null,null,1);
         verify(novel.m[0]==1&&novel.m[1]==1&&novel.m[2]==1&&novel.m[3]==Flight.EARTH,"novel");
@@ -243,7 +257,7 @@ class CoreCheck {
             System.out.println("seed "+seed+" "+Arrays.toString(o.counts.Current));
             last=o;
         }
-        verify(last.counts.Total[EventCounts.REBIRTH]>0&&last.counts.Total[EventCounts.PART]>0&&last.counts.Total[EventCounts.EAT]>0,"carry");
+        verify(last.counts.Total[EventCounts.REBIRTH]==0&&last.counts.Total[EventCounts.HOT]>0&&last.counts.Total[EventCounts.PART]>0&&last.counts.Total[EventCounts.EAT]>0,"carry");
         EventCounts tally=last.counts;tally.Sky(2,1,1);tally.Clear();tally.Sky(2,1,1);
         verify(tally.SystemNumber==7&&tally.systemLabel(false).equals("第 07 号星系"),"system number after clear");
         for(long n:tally.Total)verify(n==0,"mid-event reset");
