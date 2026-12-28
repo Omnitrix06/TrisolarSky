@@ -183,10 +183,11 @@ namespace Trisolar
                 Btn(p,"文明排行",206,351,96,34,()=>app.ShowRecords(2));
                 Btn(p,"文明日志",308,351,96,34,()=>app.ShowRecords(3));
                 updates.Add(()=>{AccentButton(quiet,opt.Minimal&&!opt.Clean);AccentButton(detail,!opt.Minimal&&!opt.Clean);});
-                Txt(p,"单击桌面时钟可展开快捷菜单，再次单击收起。",0,389,404,31,Soft,caption);
+                Toggle(p,"近星放大窗",0,387,()=>opt.PairInset&&opt.SpeedBars,v=>{opt.PairInset=v;if(v)opt.SpeedBars=true;},true);
+                Txt(p,opt.English?"Follows speed bars":"靠近时显示，跟随速度条",206,390,198,31,Soft,caption);
                 Slider(p,"信息不透明度",424,10,100,()=>opt.InfoOpacity,v=>{opt.InfoOpacity=v;opt.Clean=false;});
                 var note=Txt(p,"",0,457,403,32,Soft,caption);
-                updates.Add(()=>note.Text=opt.English?"Observation restores your layer choices.":opt.Clean?"点「恢复信息」找回原来的组合。":"简约保留时钟与纪年。观测沿用你选择的图层。");
+                updates.Add(()=>note.Text=opt.English?"Observation restores your layer choices.":opt.Clean?"点「恢复信息」找回原来的组合。":"单击桌面时钟可展开快捷菜单，再次单击收起。");
             }
             void SkyHint(){
                 string warning=app.surface==null?null:app.surface.World.SkyLayer.Warning;

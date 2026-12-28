@@ -111,7 +111,7 @@ namespace Trisolar
             return tenth==int.MinValue?"—":(tenth*.1).ToString("0.0",CultureInfo.InvariantCulture)+" °C";
         }
     }
-    sealed class Hud:IDisposable
+    sealed partial class Hud:IDisposable
     {
         readonly int w,h;
         float scale;
@@ -139,6 +139,7 @@ namespace Trisolar
         Color planetInk=Color.FromArgb(152,212,255);
         public void SetColor(int i,Options o){
             flagKey[i]=-1;
+            ClearDot(i);
             if(i==3){planetInk=o.LabelColor(i,Color.FromArgb(152,212,255));planetReady=false;}
             else{
                 Hues[i]=o.LabelColor(i,original[i]);velocityReady=false;
@@ -611,9 +612,11 @@ namespace Trisolar
             }
             if(o.Planet&&o.Marker&&!u.Shattered&&clearance>0){if(!planetReady){Planet();planetReady=true;}marker.At(px,py,opacity*clearance);}
         }
-        public void NewOrbit(){quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
+        public void NewOrbit(){pair.Clear();quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
         public void Invalidate(){NewOrbit();lastMinute=-1;for(int i=0;i<4;i++)flagKey[i]=-1;}
         public void Dispose(){
+            if(pairPanel!=null)pairPanel.Dispose();
+            for(int i=0;i<4;i++)ClearDot(i);
             if(quick!=null)quick.Dispose();if(notice!=null)notice.Dispose();
             foreach(var f in fonts.Values)f.Dispose();
             fonts.Clear();

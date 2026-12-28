@@ -27,6 +27,10 @@ final class SkyPaint {
     int backdropKey,clockPosition,solid;
     boolean blink,fit,en,minimal,compact,audit,clean,beacons,fitBodies;
     final AutoFrame framing=new AutoFrame();
+    final PairTracker pair=new PairTracker();
+    boolean pairInset;
+    long pairRead,pairValue=-1;
+    String pairDistance;
     Evolution framed;
     double ox,oy,oz;
     final int[] flagKeys={-1,-1,-1,-1};
@@ -92,7 +96,7 @@ final class SkyPaint {
         mask=world.get("elements",World.DEFAULT);
         clockPosition=world.get("clockPosition",22);
         if(clean)mask&=0xe000;
-        fitBodies=world.on("fitBodies");beacons=world.on("beacons");java.util.Arrays.fill(flagKeys,-1);
+        pairInset=world.on("pairInset");fitBodies=world.on("fitBodies");beacons=world.on("beacons");java.util.Arrays.fill(flagKeys,-1);
         opacity=world.get("opacity",100);stars=world.get("density",70);
         light=world.get("light",100);density=world.get("starLight",70);
         drift=world.get("drift",15);blink=world.on("blink");fit=world.get("fit",0)==1;
@@ -376,7 +380,53 @@ final class SkyPaint {
         if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
+        if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&focus==0&&o.debris==null)
+            closePair(c,o,ms);
+        else pair.clear();
         if(o.gone&&world.demo<0&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+    }
+    void closePair(Canvas c,Orbit o,long ms){
+        int previous=pair.a*4+pair.b;
+        if(!pair.find(x,y,show(15)&&!o.broken?4:3,sw,sh,s,ms))return;
+        if(previous!=pair.a*4+pair.b||ms-pairRead>=100||ms<pairRead||World.paused){
+            long value=round(sqrt(o.f.Distance2(pair.a*3,pair.b*3))*Flight.AU*1000);
+            if(value!=pairValue){
+                pairValue=value;
+                long fraction=value%1000;
+                pairDistance="3D   "+value/1000+"."+(fraction<10?"00":fraction<100?"0":"")+fraction+" AU";
+            }
+            pairRead=ms;
+        }
+        if(pair.opacity<=0)return;
+        float z=max(.8f,min(1.45f,scale[5]*.01f)),k=s*z;
+        float mid=max(84*k,min(sw-84*k,px[5])),bottom=py[5]-8*k;
+        // In the phone layout the event and climate lines sit just above the bars.
+        for(int i=4;i>=3;i--){
+            if(i==4?!(show(3)||show(4)||show(5)):!show(8))continue;
+            float u=s*scale[i]*.01f;
+            if(abs(px[i]-mid)<82*k+100*u&&py[i]-16*u<bottom&&py[i]+28*u>bottom-120*k)
+                bottom=py[i]-16*u;
+        }
+        float top=bottom>=124*k?bottom-120*k:min(sh-124*k,py[5]+12*k);
+        int a=(int)(pair.opacity*opacity);
+        box.set(mid-80*k,top,mid+80*k,top+120*k);
+        paint.setStyle(Paint.Style.FILL);tint(0xff070f1d,a*22/10);c.drawRect(box,paint);
+        paint.setStyle(Paint.Style.STROKE);tint(DIM,a);paint.setStrokeWidth(.7f*k);
+        c.drawRect(box,paint);c.drawLine(mid-72*k,top+25*k,mid+72*k,top+25*k,paint);
+        paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.LEFT);
+        int alpha=(int)(235*pair.opacity);
+        text(c,pair.overlap?(en?"Overlap":"投影重叠"):(en?"Close-up":"局部放大"),mid-71*k,top+17*k,11*z,ICE,alpha);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        text(c,pairDistance,mid+71*k,top+17*k,11*z,WHITE,alpha);
+        paint.setTextAlign(Paint.Align.CENTER);
+        for(int sign=-1;sign<=1;sign+=2){
+            int i=sign<0?pair.a:pair.b;
+            float u=mid+sign*pair.dx*k,v=top+(64+sign*pair.dy)*k,r=(i==3?4:6)*k;
+            tint(bodies[i],a/3);c.drawCircle(u,v,1.8f*r,paint);
+            tint(bodies[i],a*5/2);c.drawCircle(u,v,r,paint);
+            tint(WHITE,a*3/2);c.drawCircle(u,v,.65f*r,paint);
+            text(c,i==3?(en?"Planet":"行星"):Orbit.HOST[i],u,v+19*k,(i==3?11:14)*z,WHITE,alpha);
+        }
     }
     void edge(Canvas c,Orbit o){
         float mx=s*53,my=s*24,a=min(sw-mx,max(mx,cx)),b=min(sh-my,max(my,cy));

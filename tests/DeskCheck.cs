@@ -48,6 +48,10 @@ namespace Trisolar
                     ui.Save("work/control"+i+".png",ImageFormat.Png);
                 }
             }
+            var inset=Find<CheckBox>(desk,"近星放大窗");
+            Verify(inset.Checked&&o.PairInset,"close pair default");
+            inset.Checked=false;Verify(!o.PairInset&&o.SpeedBars,"independent inset toggle");
+            inset.Checked=true;Verify(o.PairInset&&scene.U==sim&&sim.Time==t,"inset preserves live run");
             var fitBox=Find<CheckBox>(desk,"四星自动入镜");
             Verify(fitBox.Checked&&o.FitBodies,"four-body framing default");
             fitBox.Checked=false;Verify(!o.FitBodies&&scene.U==sim,"disable automatic framing");
@@ -84,8 +88,9 @@ namespace Trisolar
             }
             var serializer=new XmlSerializer(typeof(Options));
             using(var buf=new MemoryStream()){
-                serializer.Serialize(buf,o);buf.Position=0;
+                o.PairInset=false;serializer.Serialize(buf,o);buf.Position=0;o.PairInset=true;
                 var copy=(Options)serializer.Deserialize(buf);
+                Verify(!copy.PairInset,"inset persistence");
                 for(int i=0;i<4;i++)Verify(copy.BodyColors[i]==((11+i)<<16|0xf2af)&&copy.Tails[i].Rgb<0,"color persistence");
             }
             Find<Button>(desk,"本星原色").PerformClick();

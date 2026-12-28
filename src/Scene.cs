@@ -275,6 +275,7 @@ namespace Trisolar
             double clearance=5000;
             if(ObserveHud&&O.Suns&&O.Marker)for(int i=0;i<3;i++)clearance=Math.Min(clearance,(tag-star[i]).Length/scale);
             hud.Draw(U,O,now,(float)star[3].X,(float)star[3].Y,fade,(float)Math.Min(1,Math.Max(0,(clearance-49)/40))*(1-focus),preparing==null?Example:-1,focus>.2f,QuickPage,Suspended);
+            hud.ClosePair(U,O,star,now.Ticks,fade,Example<0&&preparing==null&&Split==null&&focus==0&&QuickPage==0);
         }
         internal void ReleaseGraphics(bool disposing=false){
             hud.Dispose();SkyLayer.ReleaseGraphics();

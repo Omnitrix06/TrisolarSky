@@ -5,6 +5,27 @@ class CoreCheck {
     static String file;
     static Orbit make(int mode,int seed,double time)throws Exception{return new Orbit(new FileInputStream(file),mode,seed,time);}
     static void verify(boolean b,String s){if(!b)throw new AssertionError(s);}
+    static void pairs(){
+        PairTracker t=new PairTracker();
+        float[] x={50,100,150,200},y={300,300,300,300};
+        for(int i=0;i<3;i++)for(int j=i+1;j<4;j++){
+            float old=x[j];x[j]=x[i]+24;
+            verify(t.find(x,y,4,360,640,1,0)&&t.a==i&&t.b==j,"select pair");
+            x[j]=old;verify(!t.find(x,y,4,360,640,1,500),"release pair");
+        }
+        x[3]=170;
+        verify(!t.find(x,y,3,360,640,1,0),"hidden planet");
+        verify(t.find(x,y,4,360,640,1,50),"show planet");
+        x[3]=181;
+        verify(t.find(x,y,4,360,640,1,200)&&t.opacity>0,"release band");
+        x[3]=185;verify(!t.find(x,y,4,360,640,1,300),"leave band");
+        x[3]=182;verify(!t.find(x,y,4,360,640,1,400),"no chatter");
+        x[3]=170;t.find(x,y,4,360,640,1,450);
+        x[0]=81;verify(t.find(x,y,4,360,640,1,500)&&t.a==2,"stable pair");
+        x[0]=85;verify(t.find(x,y,4,360,640,1,550)&&t.a==0,"switch");
+        x[0]=100;verify(t.find(x,y,4,360,640,1,600)&&t.overlap&&t.dx>0,"overlap");
+        x[0]=-1;x[3]=400;verify(!t.find(x,y,4,360,640,1,700),"off screen");
+    }
     static void power()throws Exception{
         for(int mode=0;mode<3;mode++){
             verify(RunPolicy.state(true,true,true,false,true,mode,false)==RunPolicy.DRAW,"visible");
@@ -36,7 +57,7 @@ class CoreCheck {
     }
     public static void main(String[] args)throws Exception{
         file=args[0];
-        power();
+        power();pairs();
         verify(Orbit.durationText(Orbit.durationKey(364.99),false).equals("364 日"),"days");
         verify(Orbit.durationText(Orbit.durationKey(365),false).equals("1.00 年"),"first year");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.23),false).equals("1.23 年"),"year precision");

@@ -33,7 +33,7 @@ namespace Trisolar
         public bool ReleaseCovered=true;
         internal int CoverMode {get{return !PauseCovered?0:ReleaseCovered?2:1;}}
         public bool SkyEvents=true, EndFocus, FullRedraw;
-        public bool Date=true, Weather=true, People=true, SpeedBars=true, SpeedGraph=true, EventLines=true;
+        public bool Date=true, Weather=true, People=true, SpeedBars=true, PairInset=true, SpeedGraph=true, EventLines=true;
         public bool Halos=true, Suns=true, Planet=true, StarNames;
         public int InfoOpacity=100;
         public int Mode, View, Background=0, Fps=60, Trails=2;
