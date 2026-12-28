@@ -29,6 +29,13 @@ namespace Trisolar
                 (int)Math.Ceiling(area.Right*zoom)+1,(int)Math.Ceiling(area.Bottom*zoom)+1));
         }
         Rectangle damage;
+        internal void SetPixels(int[] pixels){
+            if(canvas==null)canvas=new Bitmap(W,H,PixelFormat.Format32bppPArgb);
+            var bits=canvas.LockBits(new Rectangle(0,0,W,H),ImageLockMode.WriteOnly,canvas.PixelFormat);
+            try{System.Runtime.InteropServices.Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);}
+            finally{canvas.UnlockBits(bits);}
+            damage=Rectangle.Empty;revision++;
+        }
         public void Redraw(Action<Graphics> fn){Paint(fn,RectangleF.Empty);}
         public void Paint(Action<Graphics> fn,RectangleF region)
         {
@@ -615,7 +622,8 @@ namespace Trisolar
         public void NewOrbit(){pair.Clear();quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
         public void Invalidate(){NewOrbit();lastMinute=-1;for(int i=0;i<4;i++)flagKey[i]=-1;}
         public void Dispose(){
-            if(pairPanel!=null)pairPanel.Dispose();
+            foreach(var panel in windows)panel.Dispose();
+            if(leadInk!=null)leadInk.Dispose();
             for(int i=0;i<4;i++)ClearDot(i);
             if(quick!=null)quick.Dispose();if(notice!=null)notice.Dispose();
             foreach(var f in fonts.Values)f.Dispose();

@@ -6,25 +6,58 @@ class CoreCheck {
     static Orbit make(int mode,int seed,double time)throws Exception{return new Orbit(new FileInputStream(file),mode,seed,time);}
     static void verify(boolean b,String s){if(!b)throw new AssertionError(s);}
     static void pairs(){
-        PairTracker t=new PairTracker();
-        float[] x={50,100,150,200},y={300,300,300,300};
+        Geometry();
+        PairTracker t=new PairTracker();double[] x=t.ScreenX,y=t.ScreenY;
+        for(int i=0;i<4;i++){x[i]=200+i*100;y[i]=200;}
         for(int i=0;i<3;i++)for(int j=i+1;j<4;j++){
-            float old=x[j];x[j]=x[i]+24;
-            verify(t.find(x,y,4,360,640,1,0)&&t.a==i&&t.b==j,"select pair");
-            x[j]=old;verify(!t.find(x,y,4,360,640,1,500),"release pair");
+            double old=x[j];x[j]=x[i];y[j]+=55;
+            verify(t.Find(4,640,360,56,76,0)&&t.First.A==i&&t.First.B==j,"pair selection");
+            x[j]=old;y[j]-=55;verify(!t.Find(4,640,360,56,76,200),"release");
         }
-        x[3]=170;
-        verify(!t.find(x,y,3,360,640,1,0),"hidden planet");
-        verify(t.find(x,y,4,360,640,1,50),"show planet");
-        x[3]=181;
-        verify(t.find(x,y,4,360,640,1,200)&&t.opacity>0,"release band");
-        x[3]=185;verify(!t.find(x,y,4,360,640,1,300),"leave band");
-        x[3]=182;verify(!t.find(x,y,4,360,640,1,400),"no chatter");
-        x[3]=170;t.find(x,y,4,360,640,1,450);
-        x[0]=81;verify(t.find(x,y,4,360,640,1,500)&&t.a==2,"stable pair");
-        x[0]=85;verify(t.find(x,y,4,360,640,1,550)&&t.a==0,"switch");
-        x[0]=100;verify(t.find(x,y,4,360,640,1,600)&&t.overlap&&t.dx>0,"overlap");
-        x[0]=-1;x[3]=400;verify(!t.find(x,y,4,360,640,1,700),"off screen");
+        x[3]=445;
+        verify(!t.Find(3,640,360,56,76,250),"hidden planet");
+        verify(t.Find(4,640,360,56,76,300),"acquire planet");
+        x[3]=468;verify(t.Find(4,640,360,56,76,500)&&t.First.Opacity>0,"hold");
+        x[3]=476;verify(!t.Find(4,640,360,56,76,550),"leave band");
+        x[3]=465;verify(!t.Find(4,640,360,56,76,600),"no chatter");
+        x[3]=440;t.Find(4,640,360,56,76,700);x[0]=261;
+        verify(t.Find(4,640,360,56,76,800)&&t.First.Mask==12&&t.Second.Mask==3,"two groups, stable order");
+        x[0]=290;x[1]=312;x[2]=350;x[3]=500;
+        verify(t.Find(4,640,360,56,76,850)&&t.First.Mask==7&&t.Second.Mask==0,"chain of three");
+        x[3]=397;
+        verify(t.Find(4,640,360,56,76,900)&&t.First.Mask==15&&t.Second.Mask==0,"chain of four");
+        x[0]=-1;x[3]=1000;x[1]=150;
+        verify(!t.Find(4,640,360,56,76,950),"outside viewport");
+        x[1]=250;verify(t.Find(4,640,360,112,152,1000),"high DPI");
+    }
+    static void Geometry(){
+        PairTracker t=new PairTracker();PairTracker.Group g=t.First;
+        Flight f=new Flight();f.Preset(9005);g.Mask=9;g.A=0;g.B=3;
+        f.P[9]=f.P[0]+.04;f.P[10]=f.P[1];f.P[11]=f.P[2];
+        f.V[9]=f.V[0]-.23;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        verify(g.Status==1&&g.Count==2&&t.X[3]>t.X[0],"approach");
+        verify(Math.abs(t.R[0]/t.R[3]-695700.0/6371)<1e-8,"physical radius ratio");
+        verify(Math.abs((t.X[3]-t.X[0])/t.R[3]-.04/f.Radius[3])<1e-7,"one physical scale");
+        f.V[9]=f.V[0]+.1;f.Radius[3]*=.5;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        verify(g.Status==2&&Math.abs(t.R[0]/t.R[3]-2*695700.0/6371)<1e-8,"recession and remnant");
+        f.P[9]=f.P[0];f.P[11]=f.P[2]-.08;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        verify(g.Status==3&&t.Order[0]==3&&t.X[3]==t.X[0]&&t.Label[0]!=t.Label[3],"real overlap and occlusion");
+        f.Consumed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);verify(g.Status==6,"swallowed");
+        f.Consumed=false;f.Dispersed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);verify(g.Status==7,"dispersed");
+        f.Dispersed=false;g.Mask=3;g.B=1;
+        for(int j=0;j<3;j++)f.P[3+j]=f.P[j];
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        verify(g.Status==4,"stellar contact");
+        int[] pixels=new int[PairTracker.Size*PairTracker.Size];t.Disc(pixels,0xffffff,PairTracker.Surface(f,0),false);
+        verify(pixels[(PairTracker.Size+1)*PairTracker.Size/2]!=0 && pixels[0]==0,"disk alpha and limb");
+        t.Clear();t.ScreenX[0]=100;t.ScreenX[1]=125;t.ScreenX[2]=250;t.ScreenX[3]=276;
+        verify(t.Find(4,385,625,26,35,0)&&t.Second.Mask==12,"mobile double");
+        t.ScreenX[3]=285;
+        verify(t.Find(4,385,625,26,35,100)&&t.Second.Mask==0,"mobile release");
+        System.out.println("PASS paired fields, connected groups, radii, occultation and encounter status");
     }
     static void power()throws Exception{
         for(int mode=0;mode<3;mode++){

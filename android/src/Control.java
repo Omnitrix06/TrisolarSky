@@ -237,7 +237,7 @@ public final class Control extends Activity {
             line.addView(b,weighted(42,1));
         }
         Switch inset=new Switch(this);
-        inset.setText(get("english",0)==1?"Close pair inset · speed bars":"近星放大窗 · 跟随速度条");
+        inset.setText(get("english",0)==1?"Close pair inset · speed bars":"近星观测窗 · 跟随速度条");
         inset.setTextColor(WHITE);inset.setTextSize(15);
         inset.setChecked(get("pairInset",1)!=0&&get("minimal",1)==0&&get("clean",0)==0&&(get("elements",World.DEFAULT)&64)!=0);
         inset.setOnCheckedChangeListener((v,on)->{

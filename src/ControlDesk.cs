@@ -183,7 +183,7 @@ namespace Trisolar
                 Btn(p,"文明排行",206,351,96,34,()=>app.ShowRecords(2));
                 Btn(p,"文明日志",308,351,96,34,()=>app.ShowRecords(3));
                 updates.Add(()=>{AccentButton(quiet,opt.Minimal&&!opt.Clean);AccentButton(detail,!opt.Minimal&&!opt.Clean);});
-                Toggle(p,"近星放大窗",0,387,()=>opt.PairInset&&opt.SpeedBars,v=>{opt.PairInset=v;if(v)opt.SpeedBars=true;},true);
+                Toggle(p,"近星观测窗",0,387,()=>opt.PairInset&&opt.SpeedBars,v=>{opt.PairInset=v;if(v)opt.SpeedBars=true;},true);
                 Txt(p,opt.English?"Follows speed bars":"靠近时显示，跟随速度条",206,390,198,31,Soft,caption);
                 Slider(p,"信息不透明度",424,10,100,()=>opt.InfoOpacity,v=>{opt.InfoOpacity=v;opt.Clean=false;});
                 var note=Txt(p,"",0,457,403,32,Soft,caption);

@@ -48,7 +48,7 @@ namespace Trisolar
                     ui.Save("work/control"+i+".png",ImageFormat.Png);
                 }
             }
-            var inset=Find<CheckBox>(desk,"近星放大窗");
+            var inset=Find<CheckBox>(desk,"近星观测窗");
             Verify(inset.Checked&&o.PairInset,"close pair default");
             inset.Checked=false;Verify(!o.PairInset&&o.SpeedBars,"independent inset toggle");
             inset.Checked=true;Verify(o.PairInset&&scene.U==sim&&sim.Time==t,"inset preserves live run");

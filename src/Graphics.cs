@@ -115,6 +115,13 @@ namespace Trisolar
             glBlendFunc(770,771);Bind(tex);Tint(1,1,1,alpha);
             Box(x-r,y-r,r*2,r*2);Plus();
         }
+        public static void Leader(float x,float y,float dx,float dy,float width,float alpha){
+            float n=width*.5f/(float)Math.Max(.001,Math.Sqrt(dx*dx+dy*dy)),a=-dy*n,b=dx*n;
+            Over();glDisable(Tex);Tint(.75f*alpha,.86f*alpha,alpha,alpha);
+            glBegin(7);
+            glVertex2f(x-a,y-b);glVertex2f(x+a,y+b);
+            glVertex2f(x+dx+a,y+dy+b);glVertex2f(x+dx-a,y+dy-b);glEnd();
+        }
         public static void Fill(float w,float h,float opacity,int rgb=0)
         {
             glDisable(Tex);Tint((rgb>>16&255)/255f,(rgb>>8&255)/255f,(rgb&255)/255f,opacity);Box(0,0,w,h);

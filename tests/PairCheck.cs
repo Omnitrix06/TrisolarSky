@@ -4,7 +4,7 @@ using Trisolar;
 
 namespace Trisolar {
     sealed partial class Hud {
-        internal long PanelReading {get{return reading;}}
+        internal long PanelReading {get{return windows[0].Reading;}}
     }
     sealed partial class Scene {
         internal long PairDistance {get{return hud.PanelReading;}}
@@ -13,51 +13,69 @@ namespace Trisolar {
 }
 
 class PairCheck {
-    static void Check(bool ok,string why){if(!ok)throw new Exception(why);}
+    static void Check(bool ok,string why){if(!ok){Console.WriteLine("FAIL "+why);throw new Exception(why);}}
     static void Selection(){
-        var tracker=new PairTracker();
-        var p=new[]{new V(200,200),new V(300,200),new V(400,200),new V(500,200)};
+        var t=new PairTracker();var x=t.ScreenX;var y=t.ScreenY;
+        for(int i=0;i<4;i++){x[i]=200+i*100;y[i]=200;}
         for(int i=0;i<3;i++)for(int j=i+1;j<4;j++){
-            var original=p[j];p[j]=p[i]+new V(0,55,100);
-            Check(tracker.Find(p,4,640,360,1,0)&&tracker.A==i&&tracker.B==j,"pair selection");
-            Check(tracker.Y>0&&tracker.X==0,"vertical");
-            p[j]=original;
-            Check(!tracker.Find(p,4,640,360,1,200),"release");
+            double old=x[j];x[j]=x[i];y[j]+=55;
+            Check(t.Find(4,640,360,56,76,0)&&t.First.A==i&&t.First.B==j,"pair selection");
+            x[j]=old;y[j]-=55;Check(!t.Find(4,640,360,56,76,200),"release");
         }
-        p[3]=new V(445,200);
-        Check(!tracker.Find(p,3,640,360,1,250),"hidden planet");
-        Check(tracker.Find(p,4,640,360,1,300),"acquire planet");
-        p[3].X=468;
-        Check(tracker.Find(p,4,640,360,1,500)&&tracker.Opacity>0,"hold");
-        p[3].X=476;
-        Check(!tracker.Find(p,4,640,360,1,550),"leave band");
-        p[3].X=465;
-        Check(!tracker.Find(p,4,640,360,1,600),"no chatter");
-        p[3].X=440;
-        tracker.Find(p,4,640,360,1,700);
-        p[0].X=261;
-        Check(tracker.Find(p,4,640,360,1,800)&&tracker.B==3,"hold when tied");
-        p[0].X=270;
-        Check(tracker.Find(p,4,640,360,1,850)&&tracker.B==1,"switch when closer");
-        p[0].X=300;
-        Check(tracker.Find(p,4,640,360,1,900)&&tracker.Overlap&&tracker.X>0,"overlap");
-        p[0].X=-1;p[3].X=1000;
-        Check(!tracker.Find(p,4,640,360,1,950),"outside viewport");
-        Check(tracker.Find(p,4,640,360,2,1000),"high DPI");
+        x[3]=445;
+        Check(!t.Find(3,640,360,56,76,250),"hidden planet");
+        Check(t.Find(4,640,360,56,76,300),"acquire planet");
+        x[3]=468;Check(t.Find(4,640,360,56,76,500)&&t.First.Opacity>0,"hold");
+        x[3]=476;Check(!t.Find(4,640,360,56,76,550),"leave band");
+        x[3]=465;Check(!t.Find(4,640,360,56,76,600),"no chatter");
+        x[3]=440;t.Find(4,640,360,56,76,700);x[0]=261;
+        Check(t.Find(4,640,360,56,76,800)&&t.First.Mask==12&&t.Second.Mask==3,"two groups, stable order");
+        x[0]=290;x[1]=312;x[2]=350;x[3]=500;
+        Check(t.Find(4,640,360,56,76,850)&&t.First.Mask==7&&t.Second.Mask==0,"chain of three");
+        x[3]=397;
+        Check(t.Find(4,640,360,56,76,900)&&t.First.Mask==15&&t.Second.Mask==0,"chain of four");
+        x[0]=-1;x[3]=1000;x[1]=150;
+        Check(!t.Find(4,640,360,56,76,950),"outside viewport");
+        x[1]=250;Check(t.Find(4,640,360,112,152,1000),"high DPI");
     }
-    [STAThread]static void Main(){
+    static void Geometry(){
+        var t=new PairTracker();var g=t.First;
+        var f=new Flight();f.Preset(9005);g.Mask=9;g.A=0;g.B=3;
+        f.P[9]=f.P[0]+.04;f.P[10]=f.P[1];f.P[11]=f.P[2];
+        f.V[9]=f.V[0]-.23;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        Check(g.Status==1&&g.Count==2&&t.X[3]>t.X[0],"approach");
+        Check(Math.Abs(t.R[0]/t.R[3]-695700.0/6371)<1e-8,"physical radius ratio");
+        Check(Math.Abs((t.X[3]-t.X[0])/t.R[3]-.04/f.Radius[3])<1e-7,"one physical scale");
+        f.V[9]=f.V[0]+.1;f.Radius[3]*=.5;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        Check(g.Status==2&&Math.Abs(t.R[0]/t.R[3]-2*695700.0/6371)<1e-8,"recession and remnant");
+        f.P[9]=f.P[0];f.P[11]=f.P[2]-.08;
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        Check(g.Status==3&&t.Order[0]==3&&t.X[3]==t.X[0]&&t.Label[0]!=t.Label[3],"real overlap and occlusion");
+        f.Consumed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);Check(g.Status==6,"swallowed");
+        f.Consumed=false;f.Dispersed=true;t.Project(g,f,1,0,0,0,1,0,0,0,1,1);Check(g.Status==7,"dispersed");
+        f.Dispersed=false;g.Mask=3;g.B=1;
+        for(int j=0;j<3;j++)f.P[3+j]=f.P[j];
+        t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+        Check(g.Status==4,"stellar contact");
+    }
+    [STAThread]static void Main(){try{Execute();}catch(Exception e){Console.WriteLine(e.Message+" "+e.StackTrace);Environment.ExitCode=1;}}
+    static void Execute(){
         Surface.SetProcessDPIAware();
-        Selection();
+        Selection();Geometry();
         var o=new Options{Mode=2,MassModel=1,Minimal=false,View=AutoFrame.CenteredZoom,Halos=false,Seed=1};
         o.NormalizeDisplay(false);o.InitTails();o.SetAllLengths(0);
         var t=new DateTime(2026,12,27,21,36,0);
         using(var s=new Surface(new Rectangle(0,0,1920,1080),o,false)){
-            var sc=s.World;var u=sc.U;var pair=sc.Tracking;
+            var sc=s.World;var u=sc.U;var pair=sc.Tracking.First;
             u.Advance(16.75/Flight.YEAR);sc.Advance(.1,true);
             s.Frame(t);
-            Check(pair.A==1&&pair.B==2&&pair.Opacity==1,"natural close encounter on first frame");
+            Check(pair.Mask==9&&sc.Tracking.Second.Mask==6,"two simultaneous real encounters");
+            Check(pair.Status==2&&sc.Tracking.Second.Status==1,"3D velocity signs");
+            Check(pair.A>=0&&pair.Opacity==1,"natural close encounter on first frame");
             using(var img=s.Capture(t.AddSeconds(1)))img.Save("work/pair.png");
-            Check(sc.PairDistance==(long)Math.Round((u.P[1]-u.P[2]).Length*Flight.AU*1000),"physical distance");
+            Check(sc.PairDistance==(long)Math.Round((u.P[pair.A]-u.P[pair.B]).Length*Flight.AU*1000),"physical distance");
             var initial=u.Time;var energy=u.Energy();
             o.PairInset=false;s.Frame(t);Check(pair.A<0,"inset disabled");
             o.PairInset=true;o.Minimal=true;s.Frame(t);Check(pair.A<0,"minimal");
@@ -71,7 +89,7 @@ class PairCheck {
                 if(i==12){o.BodyColors[2]=0x62c8bf;o.English=true;}
                 if(i==24){o.SetPos(5,true,980);o.SetPos(5,false,10);o.SetSize(5,140);}
                 s.Frame(t.AddMilliseconds(17*i));
-                Check(pair.B==2&&(!layers||s.Composed),"retained rendering");
+                Check(pair.A>=0&&(!layers||s.Composed),"retained rendering");
             }
             Check(sc.U==u&&u.Time==initial&&u.Energy()==energy,"render must not advance simulation");
             Console.WriteLine("PASS all six pairs, visibility, overlap, scale, 3D distance and switching. Composition="+layers);
@@ -81,6 +99,19 @@ class PairCheck {
             Check(pair.A==1&&pair.B==3&&pair.Opacity==1,"planet on first frame after reset");
             Check(sc.PairDistance==(long)Math.Round((sc.U.P[1]-sc.U.P[3]).Length*Flight.AU*1000),"planet distance");
             o.Planet=false;s.Frame(t.AddSeconds(3));Check(pair.B!=3,"planet hidden");
+            o.Planet=true;o.Seed=3;sc.NewSystem();sc.U.Advance(2.64/Flight.YEAR);
+            using(var img=s.Capture(t.AddSeconds(4)))img.Save("work/triple.png");
+            Check(pair.Mask==11&&pair.Count==3&&sc.Tracking.Second.Mask==0,"three in one field");
+            o.Seed=9;sc.NewSystem();sc.U.Advance(9/Flight.YEAR);
+            using(var img=s.Capture(t.AddSeconds(5)))img.Save("work/contact.png");
+            Check(sc.U.F.Collision&&pair.Status==4,"actual stellar collision");
+            o.Seed=9004;sc.NewSystem();sc.Advance(.1,false);sc.Advance(1.1,false);
+            s.Frame(t.AddSeconds(6));
+            Check(sc.U.F.Active&&pair.Status==5,"encounter");
+            sc.Advance(16,false);
+            using(var img=s.Capture(t.AddSeconds(7)))img.Save("work/end.png");
+            Check(sc.U.F.Dispersed&&pair.Status==7&&sc.CloudExtent>1,"actual particle field");
+            Console.WriteLine("PASS dual, triple, physical contact and live particle projection");
         }
     }
 }

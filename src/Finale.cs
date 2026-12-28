@@ -89,7 +89,7 @@ namespace Trisolar
         // premultiplied BGRA, while the GL fallback uses straight alpha.
         Bitmap density;
         int revision,glRevision,layerRevision;
-        unsafe void DensityLayer(Composition path,float x,float y,float r){
+        unsafe void DensityLayer(Composition path,float x,float y,float r,float alpha){
             int n=field.Size;
             if(density==null)density=new Bitmap(n,n,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             if(revision!=layerRevision){
@@ -106,7 +106,7 @@ namespace Trisolar
                 }finally{density.UnlockBits(bits);}
                 layerRevision=revision;
             }
-            path.Image(density,revision,density,x-r,y-r,2*r/n,fade,Rectangle.Empty);
+            path.Image(density,revision,density,x-r,y-r,2*r/n,alpha,Rectangle.Empty);
         }
         void ReleaseField(){
             if(field==null)return;
@@ -146,7 +146,7 @@ namespace Trisolar
             float wide=broken?(float)Math.Min(70,Math.Max(6,field.Extent*4)):4;
             float r=scale*(wide+focus*((broken?244:207)-wide));
             if(Composition.Current!=null){
-                DensityLayer(Composition.Current,x,y,r);return;
+                DensityLayer(Composition.Current,x,y,r,fade);return;
             }
             if(glRevision!=revision){globe=GL.UploadField(field,globe);glRevision=revision;}
             GL.Field(globe,x,y,r,fade);

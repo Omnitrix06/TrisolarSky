@@ -1,0 +1,162 @@
+using System;
+namespace Trisolar {
+// A link is a close pair on the desktop. Connected links share one field of view.
+// All geometry inside a field uses a single orthographic scale in simulation units.
+sealed class PairTracker {
+    public sealed class Group {
+        public int Mask,Count,A=-1,B=-1,Status;
+        public float Opacity;
+        public double Distance,Scale;
+        internal long Onset;
+        public void Clear(){Mask=0;A=B=-1;Opacity=0;}
+    }
+    public readonly Group First=new Group(),Second=new Group();
+    public readonly double[] X=new double[4],Y=new double[4],Z=new double[4],R=new double[4];
+    public readonly double[] ScreenX=new double[4],ScreenY=new double[4];
+    public readonly int[] Order=new int[4],Label=new int[4];
+    readonly double[] gaps=new double[16];
+    readonly int[] component=new int[4];
+    int links;
+    long previous=-1;
+    public void Clear(){First.Clear();Second.Clear();links=0;previous=-1;}
+    public bool Find(int count,double w,double h,double enter,double leave,long ms){
+        int active=0,visible=0;
+        for(int i=0;i<count;i++){
+            component[i]=1<<i;
+            if(ScreenX[i]>=0&&ScreenX[i]<w&&ScreenY[i]>=0&&ScreenY[i]<h)visible|=1<<i;
+        }
+        for(int i=0;i<count;i++)if((visible&(1<<i))!=0)
+            for(int j=i+1;j<count;j++)if((visible&(1<<j))!=0){
+                int id=4*i+j,bit=1<<id;
+                double dx=ScreenX[i]-ScreenX[j],dy=ScreenY[i]-ScreenY[j];
+                double q=gaps[id]=dx*dx+dy*dy;
+                if((links&bit)!=0?q>=leave*leave:q>enter*enter)continue;
+                active|=bit;
+                int merged=component[i]|component[j];
+                for(int n=0;n<count;n++)if((merged&(1<<n))!=0)component[n]=merged;
+            }
+        int first=0,second=0;
+        links=active;
+        for(int i=0;i<count;i++)if(component[i]!=(1<<i)){
+            if(first==0)first=component[i];
+            else if(component[i]!=first)second=component[i];
+        }
+        if(second!=0&&second==First.Mask){int tmp=first;first=second;second=tmp;}
+        Select(First,first,enter,leave,ms);
+        Select(Second,second,enter,leave,ms);
+        previous=ms;
+        return first!=0;
+    }
+    void Select(Group g,int mask,double enter,double leave,long ms){
+        if(mask==0){g.Clear();return;}
+        double best=Double.MaxValue,held=best;
+        int a=-1,b=-1;
+        for(int i=0;i<3;i++)if((mask&(1<<i))!=0)for(int j=i+1;j<4;j++){
+            int id=i*4+j;
+            if((links&(1<<id))==0)continue;
+            if(i==g.A&&j==g.B)held=gaps[id];
+            if(gaps[id]<best){best=gaps[id];a=i;b=j;}
+        }
+        if(previous<0||ms-previous>180||ms<previous)g.Onset=ms-120;
+        else if(g.Mask==0)g.Onset=ms;
+        if(held*.64>best){g.A=a;g.B=b;}
+        g.Mask=mask;
+        g.Opacity=(float)Math.Min(Math.Min(1,(ms-g.Onset)/120.0),(leave-Math.Sqrt(best))/(leave-enter));
+    }
+    public static float AnchorX(int corner){return (corner&1)==0?22:210;}
+    public static float AnchorY(int corner){return corner<2?48:141;}
+    public void Project(Group g,Flight f,double ax,double ay,double az,double bx,double by,double bz,
+                        double cx,double cy,double cz,double cloud){
+        double left=Double.MaxValue,right=-left,top=left,bottom=-left;
+        int count=0;
+        for(int i=0;i<4;i++)if((g.Mask&(1<<i))!=0){
+            double u=f.P[i*3],v=f.P[i*3+1],w=f.P[i*3+2];
+            X[i]=ax*u+ay*v+az*w;Y[i]=bx*u+by*v+bz*w;Z[i]=cx*u+cy*v+cz*w;
+            double r=f.Radius[i]*(i==3?cloud:1);
+            left=Math.Min(left,X[i]-r);right=Math.Max(right,X[i]+r);
+            top=Math.Min(top,Y[i]-r);bottom=Math.Max(bottom,Y[i]+r);
+            int j=count++;
+            while(j>0&&Z[Order[j-1]]>Z[i]){Order[j]=Order[j-1];j--;}
+            Order[j]=i;
+        }
+        g.Count=count;
+        double k=g.Scale=Math.Min(144/Math.Max(1e-20,right-left),94/Math.Max(1e-20,bottom-top));
+        for(int j=0;j<count;j++){
+            int i=Order[j];
+            X[i]=116+(X[i]-(left+right)*.5)*k;Y[i]=94+(Y[i]-(top+bottom)*.5)*k;
+            R[i]=f.Radius[i]*k;
+        }
+        if((g.Mask&8)!=0&&R[3]>1&&f.Cloud==null)for(int j=0;j<3;j++){
+            double p=f.P[3*j]-f.P[9],q=f.P[3*j+1]-f.P[10],r=f.P[3*j+2]-f.P[11];
+            double d2=Math.Max(f.Radius[j]*f.Radius[j],p*p+q*q+r*r),norm=Math.Sqrt(d2);
+            ux[j]=(ax*p+ay*q+az*r)/norm;uy[j]=(bx*p+by*q+bz*r)/norm;uz[j]=(cx*p+cy*q+cz*r)/norm;
+            light[j]=f.Lum[j]*Math.Pow(f.M[j],3.5)/(Flight.AU*Flight.AU*d2);
+        }
+        // At most 24 distinct assignments. Keep the existing leader lines on near ties.
+        double cost=Double.MaxValue;
+        int choice=0;
+        for(int code=0;code<(1<<(2*count));code++){
+            int used=0;double sum=0;
+            for(int j=0;j<count;j++){
+                int i=Order[j],corner=(code>>(2*j))&3;
+                if((used&(1<<corner))!=0){sum=Double.MaxValue;break;}
+                used|=1<<corner;
+                double dx=X[i]-AnchorX(corner),dy=Y[i]-AnchorY(corner);
+                sum+=dx*dx+dy*dy+(Label[i]==corner?0:240);
+            }
+            if(sum<cost){choice=code;cost=sum;}
+        }
+        for(int j=0;j<count;j++)Label[Order[j]]=(choice>>(2*j))&3;
+        // Give the actual interacting bodies priority over a coincidental alignment.
+        if((g.Mask&8)!=0&&f.Cloud!=null&&f.Star>=0&&(g.Mask&(1<<f.Star))!=0){
+            g.A=f.Star;g.B=3;
+        }
+        if(f.Collision)for(int i=0;i<2;i++)for(int j=i+1;j<3;j++){
+            double radii=f.Radius[i]+f.Radius[j];
+            if((g.Mask&(1<<i))!=0&&(g.Mask&(1<<j))!=0&&f.Distance2(3*i,3*j)<=radii*radii){
+                g.A=i;g.B=j;
+            }
+        }
+        int a=g.A,b=g.B;
+        double d=g.Distance=Math.Sqrt(f.Distance2(a*3,b*3));
+        double radial=0;
+        for(int j=0;j<3;j++)radial+=(f.P[3*a+j]-f.P[3*b+j])*(f.V[3*a+j]-f.V[3*b+j]);
+        double dx0=X[a]-X[b],dy0=Y[a]-Y[b],sumR=R[a]+R[b];
+        g.Status=b==3&&f.Consumed?6:b==3&&f.Dispersed?7:
+            b==3&&f.Active&&a==f.Star?5:b<3&&d<=f.Radius[a]+f.Radius[b]?4:
+            dx0*dx0+dy0*dy0<=sumR*sumR?3:b==3&&f.Lost>.01*(f.Lost+f.M[3])?8:
+            radial<0?1:radial>0?2:0;
+    }
+    readonly double[] ux=new double[3],uy=new double[3],uz=new double[3],light=new double[3];
+    public double Reflected(double x,double y,double z){
+        double flux=0;
+        for(int j=0;j<3;j++)flux+=light[j]*Math.Max(0,x*ux[j]+y*uy[j]+z*uz[j]);
+        return Math.Sqrt(flux/(flux+.24));
+    }
+    // The same small disk texture is used on both platforms. The display colors
+    // are user-selected. The illuminated face follows all three incident beams.
+    public const int Size=96;
+    public void Disc(int[] pixels,int rgb,double surface,bool planet){
+        for(int y=0;y<Size;y++)for(int x=0;x<Size;x++){
+            double u=(2*x+1.0)/Size-1,v=(2*y+1.0)/Size-1,q=1-u*u-v*v;
+            int p=y*Size+x;
+            double coverage=Math.Min(1,.5+q*Size*.25);
+            if(coverage<=0){pixels[p]=0;continue;}
+            double mu=Math.Sqrt(Math.Max(0,q));
+            double s=planet?Reflected(u,v,mu):surface*(.51+.49*mu);
+            s*=coverage; // Premultiplied BGRA on desktop.
+            double white=planet?0:.69*mu*mu;
+            int r=(int)(s*((rgb>>16&255)*(1-white)+255*white));
+            int g=(int)(s*((rgb>>8&255)*(1-white)+255*white));
+            int b=(int)(s*((rgb&255)*(1-white)+255*white));
+            pixels[p]=((int)(255*coverage)<<24)|(r<<16)|(g<<8)|b;
+        }
+    }
+    // Relative surface flux, compressed for the display. The disk radius is unaffected.
+    public static double Surface(Flight f,int i){
+        double radius=f.Radius[i]/Flight.SUN;
+        double flux=f.Lum[i]*Math.Pow(f.M[i],3.5)/(radius*radius);
+        return Math.Sqrt(flux/(flux+.14));
+    }
+}
+}

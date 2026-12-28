@@ -188,6 +188,7 @@ namespace Trisolar
         public static readonly string[] Names={"经典银河","微光银河","冷暖星云","旋涡星系","纯黑底色","本地图片"};
         uint texture,point,glint;
         Bitmap galaxy;
+        internal Bitmap GalaxyPlate {get{return galaxy;}}
         int galaxyMode=-1,textureKey=-1;
         static bool Stars(Options o){return o.StarField&&o.StarCount>0&&o.StarLight>0;}
         static int Key(Options o){

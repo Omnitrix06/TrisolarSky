@@ -29,8 +29,14 @@ final class SkyPaint {
     final AutoFrame framing=new AutoFrame();
     final PairTracker pair=new PairTracker();
     boolean pairInset;
-    long pairRead,pairValue=-1;
-    String pairDistance;
+    final PairLabel[] insetLabels={new PairLabel(),new PairLabel()};
+    final Bitmap[] discs=new Bitmap[4];
+    final double[] levels=new double[3];
+    final int[] discRGB=new int[4];
+    int[] discPixels;
+    float[] insetStars;
+    long planetStamp;
+    boolean pin;
     Evolution framed;
     double ox,oy,oz;
     final int[] flagKeys={-1,-1,-1,-1};
@@ -164,6 +170,7 @@ final class SkyPaint {
             if(shared==plate)shared=null;
             plate.pixels.recycle();
         }
+        for(int i=0;i<4;i++)if(discs[i]!=null){discs[i].recycle();discs[i]=null;}
         sky=null;plate=null;releaseGlobe();
     }
     void tint(int rgb,int a){paint.setColor(rgb);paint.setAlpha(max(0,min(255,a)));}
@@ -380,52 +387,109 @@ final class SkyPaint {
         if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
-        if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&focus==0&&o.debris==null)
+        if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&focus==0)
             closePair(c,o,ms);
-        else pair.clear();
+        else pair.Clear();
         if(o.gone&&world.demo<0&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
     }
-    void closePair(Canvas c,Orbit o,long ms){
-        int previous=pair.a*4+pair.b;
-        if(!pair.find(x,y,show(15)&&!o.broken?4:3,sw,sh,s,ms))return;
-        if(previous!=pair.a*4+pair.b||ms-pairRead>=100||ms<pairRead||World.paused){
-            long value=round(sqrt(o.f.Distance2(pair.a*3,pair.b*3))*Flight.AU*1000);
-            if(value!=pairValue){
-                pairValue=value;
-                long fraction=value%1000;
-                pairDistance="3D   "+value/1000+"."+(fraction<10?"00":fraction<100?"0":"")+fraction+" AU";
-            }
-            pairRead=ms;
+    static final String[] CN_PAIR={"静止","靠近","远离","投影遮掩","相撞","近掠","吞噬","解体","残余行星"};
+    static final String[] EN_PAIR={"Still","Closing","Receding","Overlap","Contact","Flyby","Consumed","Disrupted","Remnant"};
+    static final class PairLabel {
+        int key=-1;
+        long readAt,reading;
+        String caption,distance;
+        boolean km;
+    }
+    String name(int i){return i==3?(en?"Planet":"行星"):Orbit.HOST[i];}
+    void pairCaption(PairLabel label,PairTracker.Group g,long ms){
+        boolean km=g.Distance*Flight.AU<.01;
+        long value=round(g.Distance*(km?Flight.KM:Flight.AU*1000));
+        int key=(en?256:0)+g.Status*16+4*g.A+g.B;
+        if(label.key==key&&km==label.km&&(value==label.reading||(ms>=label.readAt&&ms-label.readAt<100)))return;
+        if(label.key!=key)label.caption=name(g.A)+" · "+name(g.B)+"  "+(en?EN_PAIR:CN_PAIR)[g.Status];
+        label.key=key;label.km=km;label.readAt=ms;label.reading=value;
+        long part=value%1000;
+        label.distance=km?value+" km":value/1000+"."+(part<10?"00":part<100?"0":"")+part+" AU";
+    }
+    void pairBody(Canvas c,Orbit o,int i,float k,int a,long ms){
+        float r=(float)pair.R[i],u=(float)pair.X[i],v=(float)pair.Y[i];
+        if(i==3&&o.f.Consumed)return;
+        if(i==3&&o.debris!=null){
+            float span=(float)(r*max(1,map.Extent));
+            box.set(u-span,v-span,u+span,v+span);paint.setAlpha(a);
+            c.drawBitmap(globe,null,box,paint);
+            if(o.f.Dispersed||r>=1)return;
         }
-        if(pair.opacity<=0)return;
-        float z=max(.8f,min(1.45f,scale[5]*.01f)),k=s*z;
-        float mid=max(84*k,min(sw-84*k,px[5])),bottom=py[5]-8*k;
-        // In the phone layout the event and climate lines sit just above the bars.
+        boolean dot=i==3&&r<=1;
+        double level=i==3?0:PairTracker.Surface(o.f,i);
+        if(discs[i]==null||discRGB[i]!=bodies[i]||(i==3?dot!=pin||!dot&&(ms-planetStamp>=66||ms<planetStamp):levels[i]!=level)){
+            int n=PairTracker.Size;
+            if(discs[i]==null)discs[i]=Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888);
+            if(discPixels==null)discPixels=new int[n*n];
+            if(i==3){pin=dot;planetStamp=ms;}else levels[i]=level;
+            discRGB[i]=bodies[i];
+            pair.Disc(discPixels,bodies[i],dot?1:level,i==3&&!dot);
+            discs[i].setPixels(discPixels,0,n,0,0,n,n);
+        }
+        r=dot?max(1.55f,1.35f/k):i==3?r:max(r,max(1.92f,1.55f/k));
+        box.set(u-r,v-r,u+r,v+r);paint.setAlpha(a);c.drawBitmap(discs[i],null,box,paint);
+    }
+    void closePair(Canvas c,Orbit o,long ms){
+        for(int i=0;i<4;i++){pair.ScreenX[i]=x[i];pair.ScreenY[i]=y[i];}
+        if(!pair.Find(show(15)&&(!o.broken||o.debris!=null)?4:3,sw,sh,26*s,35*s,ms))return;
+        int n=pair.Second.Mask==0?1:2;
+        float k=min(s*.71f*max(.8f,min(1.45f,scale[5]*.01f)),sw/(244*n));
+        float half=(n*242-10)*k*.5f,mid=max(half+5*k,min(sw-half-5*k,px[5]));
+        float bottom=py[5]-9*k;
         for(int i=4;i>=3;i--){
             if(i==4?!(show(3)||show(4)||show(5)):!show(8))continue;
             float u=s*scale[i]*.01f;
-            if(abs(px[i]-mid)<82*k+100*u&&py[i]-16*u<bottom&&py[i]+28*u>bottom-120*k)
+            if(abs(px[i]-mid)<half+100*u&&py[i]-16*u<bottom&&py[i]+28*u>bottom-164*k)
                 bottom=py[i]-16*u;
         }
-        float top=bottom>=124*k?bottom-120*k:min(sh-124*k,py[5]+12*k);
-        int a=(int)(pair.opacity*opacity);
-        box.set(mid-80*k,top,mid+80*k,top+120*k);
-        paint.setStyle(Paint.Style.FILL);tint(0xff070f1d,a*22/10);c.drawRect(box,paint);
-        paint.setStyle(Paint.Style.STROKE);tint(DIM,a);paint.setStrokeWidth(.7f*k);
-        c.drawRect(box,paint);c.drawLine(mid-72*k,top+25*k,mid+72*k,top+25*k,paint);
-        paint.setStyle(Paint.Style.FILL);paint.setTextAlign(Paint.Align.LEFT);
-        int alpha=(int)(235*pair.opacity);
-        text(c,pair.overlap?(en?"Overlap":"投影重叠"):(en?"Close-up":"局部放大"),mid-71*k,top+17*k,11*z,ICE,alpha);
-        paint.setTextAlign(Paint.Align.RIGHT);
-        text(c,pairDistance,mid+71*k,top+17*k,11*z,WHITE,alpha);
-        paint.setTextAlign(Paint.Align.CENTER);
-        for(int sign=-1;sign<=1;sign+=2){
-            int i=sign<0?pair.a:pair.b;
-            float u=mid+sign*pair.dx*k,v=top+(64+sign*pair.dy)*k,r=(i==3?4:6)*k;
-            tint(bodies[i],a/3);c.drawCircle(u,v,1.8f*r,paint);
-            tint(bodies[i],a*5/2);c.drawCircle(u,v,r,paint);
-            tint(WHITE,a*3/2);c.drawCircle(u,v,.65f*r,paint);
-            text(c,i==3?(en?"Planet":"行星"):Orbit.HOST[i],u,v+19*k,(i==3?11:14)*z,WHITE,alpha);
+        float top=bottom>=170*k?bottom-164*k:min(sh-170*k,py[5]+14*k);
+        if(insetStars==null){
+            insetStars=new float[296];Random random=new Random(821);
+            for(int j=0;j<insetStars.length;j+=2){
+                insetStars[j]=3+random.nextInt(226);insetStars[j+1]=3+random.nextInt(158);
+            }
+        }
+        for(int m=0;m<n;m++){
+            PairTracker.Group g=m==0?pair.First:pair.Second;
+            int a=(int)(2.55f*g.Opacity*opacity);
+            if(a<=0)continue;
+            pair.Project(g,o.f,ca,-sa,0,sa*ct,ca*ct,st,-sa*st,-ca*st,ct,
+                         o.debris==null?1:max(1,map.Extent));
+            PairLabel label=insetLabels[m];pairCaption(label,g,ms);
+            c.save();c.translate(mid-half+242*m*k,top);c.scale(k,k);
+            box.set(1,1,231,163);paint.setStyle(Paint.Style.FILL);
+            tint(0xff040914,a);c.drawRect(box,paint);
+            c.save();if(m!=0){c.translate(232,0);c.scale(-1,1);}
+            if(sky!=null&&background!=5){paint.setAlpha(a*3/4);c.drawBitmap(sky,null,box,paint);}
+            paint.setStrokeWidth(1.18f);tint(ICE,a/3);c.drawPoints(insetStars,paint);
+            c.restore();
+            tint(0xff030810,a/2);c.drawRect(1,1,231,30,paint);
+            paint.setStyle(Paint.Style.STROKE);tint(DIM,a/3);paint.setStrokeWidth(1);
+            c.drawRect(box,paint);paint.setStyle(Paint.Style.FILL);
+            tint(WHITE,a);paint.setTextAlign(Paint.Align.LEFT);paint.setTextSize(en?13:15);
+            c.drawText(label.caption,10,22,paint);
+            paint.setTextAlign(Paint.Align.RIGHT);paint.setTextSize(15);c.drawText(label.distance,222,22,paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            for(int j=0;j<g.Count;j++){
+                int i=pair.Order[j];
+                if(i==3&&o.f.Consumed)continue;
+                float tx=PairTracker.AnchorX(pair.Label[i]),ty=PairTracker.AnchorY(pair.Label[i]);
+                float dx=tx-(float)pair.X[i],dy=ty-(float)pair.Y[i];
+                float len=(float)hypot(dx,dy),end=i==3?19:10,start=(float)pair.R[i]+4;
+                if(len>start+end){
+                    tint(ICE,a/2);paint.setStrokeWidth(1);
+                    c.drawLine(tx-dx*end/len,ty-dy*end/len,tx-dx*(1-start/len),ty-dy*(1-start/len),paint);
+                }
+                tint(bodies[i],a);paint.setTextSize(i==3?(en?13:15):20);
+                c.drawText(i==3&&o.f.Dispersed?(en?"Debris":"碎片"):name(i),tx,ty+5,paint);
+            }
+            for(int j=0;j<g.Count;j++)pairBody(c,o,pair.Order[j],k,a,ms);
+            c.restore();
         }
     }
     void edge(Canvas c,Orbit o){
