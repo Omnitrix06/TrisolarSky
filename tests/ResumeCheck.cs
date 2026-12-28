@@ -74,7 +74,7 @@ class ResumeCheck {
                 Check(Directory.GetFiles(folder).Length==12,"save limit");
                 var other=File.ReadAllBytes(Checkpoint.Slot(folder,0,2));
                 Checkpoint.Switch(scene,folder,0,0,false);
-                Check(scene.U.Time==0&&scene.U.Counts.SystemNumber==1&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
+                Check(scene.U.Time==0&&scene.U.Counts.SystemNumber==1&&scene.U.Civilization==1&&scene.U.Book.Used==0&&scene.U.Counts.Total[2]<100,"reset");
                 Check(other.SequenceEqual(File.ReadAllBytes(Checkpoint.Slot(folder,0,2))),"other slot overwritten");
                 Checkpoint.Switch(scene,folder,0,2,true);
                 string corrupt=Checkpoint.Slot(folder,2,1);
@@ -131,9 +131,9 @@ class ResumeCheck {
                     Check(Checkpoint.Summary(path,false).Contains("星系 01")&&Checkpoint.Load(b,path)
                         &&b.U.Counts.SystemNumber==1&&b.U.Time==a.U.Time,"legacy progress");
                     Check(b.U.Progress==a.U.Progress&&b.U.Water==a.U.Water,"legacy civilization");
-                    a.RestartLive();Checkpoint.Save(a,path);
+                    a.U.Escape=true;a.RestartLive();Checkpoint.Save(a,path);
                     Check(Checkpoint.Summary(path,false).Contains("星系 02"),"slot system label");
-                    Check(Checkpoint.Load(b,path)&&b.U.Counts.SystemNumber==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
+                    Check(Checkpoint.Load(b,path)&&b.U.Counts.SystemNumber==2&&b.U.Civilization==2&&b.O.Seed==a.O.Seed&&b.History.Count==a.History.Count,"rollover");
                     Equal(a,b,path);
                 }
                 using(var b=new Scene(800,450,Settings(1,1))){

@@ -52,15 +52,21 @@ final class World {
         if(!u.ended(keepAfterDeath))u.ending=0;
         if(owner)waiting=manual&&u.ended(keepAfterDeath);
     }
-    Orbit create(int kind,int seed,double pre,int first){
+    void nextSystem(){
+        if(ended())now=create(mode,now.next(),0,true);
+    }
+    Orbit create(int kind,int seed,double pre,boolean successor){
         try{
             boolean run=demo<0;
             String rows=run&&get("custom",0)==1?prefs.getString("rows",""):null;
             double[] lights=run?new double[]{get("L0",100)*.01,get("L1",100)*.01,get("L2",100)*.01}:null;
+            int first=successor?now.serial+1:1;
             Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):demo>=10?1:0);
             if(run)evolution(next);
+            if(now!=null&&(owner||successor)){
+                next.counts.Inherit(now.counts,successor);next.book=now.book;
+            }
             if(owner){
-                if(now!=null){next.counts.Inherit(now.counts);next.book=now.book;}
                 next.note(next.counts.systemLabel(false)+" · "+(next.custom?"自定义":"种子 "+seed));history=next.book;waiting=false;
                 stats=next.counts;
             }
@@ -79,7 +85,7 @@ final class World {
         }
         mode=get("mode",0);generation=selection;config=get("config",0);
         demo=-1;cycle=previewFocus=false;live=null;
-        now=create(mode,mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,1);
+        now=create(mode,mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,false);
     }
     void example(int n,boolean tour){
         if(owner)return;
@@ -88,19 +94,19 @@ final class World {
         if(demo<0)live=now;
         demo=n;cycle=tour;hit=false;clock=freeze=0;
         if(n>=10){
-            now=create(2,PATH_IDS[n-10],0,1);
+            now=create(2,PATH_IDS[n-10],0,false);
             now.f.Path.Configure(Evolution.Natural);
             preroll=YEARS[n-10]/Flight.YEAR;
         }else{
             preroll=Seeds.ID[n]==Seeds.RECOVERY?Seeds.START[n]:0;
-            now=create(2,Seeds.ID[n],preroll>0?0:Seeds.START[n],1);
+            now=create(2,Seeds.ID[n],preroll>0?0:Seeds.START[n],false);
         }
     }
     void encounterDemo(int seed){
         if(owner)return;
         if(demo<0)live=now;
         previewFocus=true;demo=7;cycle=hit=false;clock=freeze=0;
-        now=create(2,seed,0,1);
+        now=create(2,seed,0,false);
     }
     void step(double dt){
         if(generation!=selection)configure();
@@ -135,7 +141,7 @@ final class World {
             if(manual){if(owner)waiting=true;return;}
             now.ending+=dt;
             if(now.ending>=(now.broken&&get("endFocus",0)!=0?1.15:.54)){
-                now=create(mode,now.next(),0,now.serial+1);
+                nextSystem();
             }
         }else if(now.f.Active)now.encounter(dt);
         else now.advance(dt*speed*Orbit.RATE,keepAfterDeath);

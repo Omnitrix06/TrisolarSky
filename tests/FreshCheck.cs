@@ -22,7 +22,7 @@ class FreshCheck {
             for(int mode=0;mode<4;mode++){
                 opts.Mode=mode;opts.Seed=mode==3?740:1;
                 old.NewSystem();
-                Verify(old.U.Time==0&&old.U.Civilization==1&&old.U.Count==1,"dirty initial state");
+                Verify(old.U.Time==0&&old.U.Counts.SystemNumber==1&&old.U.Civilization==1&&old.U.Count==1,"dirty initial state");
                 old.Advance(4,false);double t=old.U.Time;
                 old.Advance(5,true);
                 Verify(t>0&&old.U.Time==t,"pause");

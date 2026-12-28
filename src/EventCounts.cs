@@ -28,8 +28,8 @@ namespace Trisolar
         public string SystemLabel(bool en){
             return (en?"System ":"第 ")+SystemNumber.ToString("D2")+(en?"":" 号星系");
         }
-        public void Inherit(EventCounts old){
-            SystemNumber=old.SystemNumber+1;
+        public void Inherit(EventCounts old,bool successor){
+            SystemNumber=successor?old.SystemNumber+1:1;
             for(int i=0;i<Total.Length;i++)Total[i]+=old.Total[i];
         }
         public void Clear(){

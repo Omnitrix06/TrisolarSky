@@ -30,7 +30,7 @@ class EvolutionCheck {
             policy.ContinueAfterDeath=false;policy.Manual=false;
             sc.NewSystem();var prior=sc.U;prior.Advance(8/Flight.YEAR,true);
             sc.Advance(.55,false);
-            Check(sc.U!=prior&&sc.U.Seed==628&&sc.U.Civilization==2&&sc.U.Time==0,"automatic next system after loss");
+            Check(sc.U!=prior&&sc.U.Seed==628&&sc.U.Counts.SystemNumber==2&&sc.U.Civilization==2&&sc.U.Time==0,"automatic next system after loss");
         }
         var old=Start(3,Evolution.Loop);
         var run=Start(3,Evolution.Novel);

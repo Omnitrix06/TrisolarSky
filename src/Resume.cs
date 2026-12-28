@@ -133,7 +133,7 @@ namespace Trisolar {
             if(File.Exists(target))File.Delete(target);
             o.Mode=mode;o.EvolutionMode=policy;o.Seed=mode==3?Scene.NextEventSeed(0):1;
             o.Cage=false;o.Custom=false;o.Elements="";
-            scene.NewSystem(1,false);
+            scene.NewSystem(Scene.SystemStart.FreshSlot);
         }
         internal void End(){if(Loading)Require(reader.BaseStream.Position==reader.BaseStream.Length);}
     }

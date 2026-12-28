@@ -97,9 +97,10 @@ namespace Trisolar
         double waiting;
         public bool Waiting {get{return Example<0&&O.Manual&&U.Ended(O);}}
         public void RestartLive(){
+            if(!Live.Ended(O))return;
             EndSample();Archive();
             O.Seed=O.Mode==3?NextEventSeed(O.Seed):1+(O.Seed%10000000);
-            NewSystem(U.Civilization+1);
+            NewSystem(SystemStart.AfterEnd);
         }
         void Evolve(double seconds)
         {

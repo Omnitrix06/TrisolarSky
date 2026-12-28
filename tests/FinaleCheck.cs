@@ -100,9 +100,12 @@ class FinaleCheck {
                 o.Manual=true;Until(s,()=>s.Waiting);
                 Check(s.U.F.Dispersed&&s.U.Shattered,"terminal");
                 s.Advance(30,false);Check(s.Waiting&&s.U.Seed==9004,"manual latch");
+                int system=s.U.Counts.SystemNumber,civ=s.U.Civilization;
                 s.RestartLive();Check(s.U.Seed==740&&!s.Waiting,"manual restart");
+                Check(s.U.Counts.SystemNumber==system+1&&s.U.Civilization==civ+1,"continue terminal system once");
+                s.RestartLive();Check(s.U.Counts.SystemNumber==system+1&&s.U.Civilization==civ+1,"ignore duplicate continue");
                 Check(GL.glGetError()==0,"render");
-                s.NewSystem();Check(s.U.Civilization==1&&s.U.Time==0,"manual reset");
+                s.NewSystem();Check(s.U.Counts.SystemNumber==1&&s.U.Civilization==1&&s.U.Time==0,"manual reset");
                 Console.WriteLine("PASS natural rollover over 7 seeds, rebirth, pause, focus, example, manual reset");
             }
             return 0;

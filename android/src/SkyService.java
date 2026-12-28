@@ -11,6 +11,14 @@ public final class SkyService extends WallpaperService {
     // All engines and the controls share the main looper, including on dual displays.
     private static final ArrayList<SkyEngine> engines=new ArrayList<>();
     static void sessionChanged(){for(SkyEngine e:engines)e.changed();}
+    static void continueAfterEnd(){
+        for(SkyEngine e:engines){
+            World w=e.world;
+            if(w!=null&&w.owner&&w.manual&&w.ended()){
+                w.nextSystem();e.changed();
+            }
+        }
+    }
     @Override public Engine onCreateEngine(){return new SkyEngine();}
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
@@ -103,7 +111,7 @@ public final class SkyService extends WallpaperService {
             }
             if(action!=MotionEvent.ACTION_UP||dragged)return;
             if(Math.abs(x)<.21f&&world.ended()&&world.manual&&Math.abs(y-.5f)<.085f){
-                World.selection++;sessionChanged();
+                continueAfterEnd();
             }else if(clockDown&&world.on("clockTap")&&brush.clockAt(e.getX(),e.getY()))
                 try{startActivity(new Intent(SkyService.this,Control.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
                 catch(SecurityException ignored){ /* A launcher can reject activity starts. */ }

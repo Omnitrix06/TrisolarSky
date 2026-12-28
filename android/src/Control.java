@@ -363,7 +363,7 @@ public final class Control extends Activity {
         EditText rows=new EditText(this);
         rows.setTextColor(WHITE);rows.setTextSize(12);rows.setMinLines(5);rows.setMaxLines(10);
         rows.setTypeface(Typeface.MONOSPACE);
-        Orbit base=world.create(world.mode,world.demo<0?world.now.seed:world.live.seed,0,1);
+        Orbit base=world.create(world.mode,world.demo<0?world.now.seed:world.live.seed,0,false);
         rows.setText(prefs.getString("rows",base.elements()));box.addView(rows,-1,-2);
         AlertDialog dlg=new AlertDialog.Builder(this).setTitle("文明种子  /  Civ seed").setView(box)
           .setPositiveButton("应用",null).setNegativeButton("取消",null)
@@ -495,7 +495,7 @@ public final class Control extends Activity {
                 if(World.stats!=null)World.stats.Clear();
                 if(panel!=null&&page==5)statistics();
             }).show());
-        if(World.waiting)button(row(panel),"继续到新星系",true,()->{World.selection++;SkyService.sessionChanged();refresh();note("返回桌面后生效");});
+        if(World.waiting)button(row(panel),"继续到新星系",true,()->{SkyService.continueAfterEnd();refresh();select(5);});
         if(World.history!=null){
             Chronicle b=World.history;boolean english=get("english",0)==1;title(english?"Civilizations · years survived":"文明排行 · 生存年数");
             if(b.Used==0)hint("等待首个文明终结");
