@@ -76,7 +76,7 @@ final class World {
             if(successor){
                 next.inherit(now);
                 boolean en=get("english",0)==1;
-                previousEnd=now.endReason(en)+" → "+next.counts.systemLabel(en);
+                previousEnd=now.endReason(en);
                 noticeSeconds=2.6;
             }
             if(owner){

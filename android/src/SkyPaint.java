@@ -61,9 +61,10 @@ final class SkyPaint {
     Orbit plotted;
     long nextField;
     String legend="";
-    float focus,panX,panY,lens;
+    float focus;
     boolean closeupActive;
-    final float[] wideX=new float[4],wideY=new float[4];
+    final FinaleView finale=new FinaleView();
+    boolean lockedField;
     float sw,sh,s,cx,cy,ratio;
     double ca,sa,ct,st;
     long minute=-1,labels=-1;
@@ -71,7 +72,7 @@ final class SkyPaint {
     int ageSerial,systemNumber,temperatureTenth;
     boolean groupYears;
     float ageSize,systemSize;
-    String clock,date,weekday,age,systemAge,temp,stage,era,banner;
+    String clock,date,weekday,age,systemAge,temp,stage,era,banner,lastReason;
     SkyPaint(World w){
         world=w;
         configure();
@@ -241,7 +242,7 @@ final class SkyPaint {
         a-=ox;b-=oy;d-=oz;
         double xx=a*ca-b*sa,yy=a*sa+b*ca;
         float fac=(float)(ratio/(1-max(-.33,min(.33,.064*(d*ct-yy*st)))));
-        x[j]=cx+((float)xx*fac-panX)*lens;y[j]=cy+((float)(yy*ct+d*st)*fac-panY)*lens;
+        x[j]=cx+(float)xx*fac;y[j]=cy+(float)(yy*ct+d*st)*fac;
     }
     void trail(Canvas c,Orbit o,int j){
         if(length[j]<=0)return;
@@ -256,7 +257,7 @@ final class SkyPaint {
             dots[used++]=px;dots[used++]=py;dots[used++]=x[j];dots[used++]=y[j];
             if(used>=batch*4||k==n-1){
                 double t=1.-(k-(used/4-1)*.5)/n;
-                tint(hue[j],(int)(2.3*luma[j]*(1-.85*focus)*pow(t,fade[j]*.01)));
+                tint(hue[j],(int)(2.3*luma[j]*(1-focus)*pow(t,fade[j]*.01)));
                 paint.setStrokeWidth((float)(s*width[j]*.012*(.4+t)));
                 c.drawLines(dots,0,used,paint);used=0;
             }
@@ -267,11 +268,12 @@ final class SkyPaint {
         float a=x[i],b=y[i],r=radius[i]*s;
         if(show(13)){
             c.save();c.translate(a,b);c.scale(15*r,15*r);
-            paint.setShader(halos[i]);paint.setAlpha(255);c.drawCircle(0,0,1,paint);
+            paint.setShader(halos[i]);paint.setAlpha(round(255*(1-focus)));c.drawCircle(0,0,1,paint);
             paint.setShader(null);c.restore();
         }
-        paint.setColor(bodies[i]);c.drawCircle(a,b,r*1.23f,paint);
-        if(bodies[i]==COLORS[i]){paint.setColor(WHITE);c.drawCircle(a,b,r*.73f,paint);}
+        paint.setColor(bodies[i]);paint.setAlpha(round(255*(1-focus)));c.drawCircle(a,b,r*1.23f,paint);
+        if(bodies[i]==COLORS[i]){paint.setColor(WHITE);paint.setAlpha(round(255*(1-focus)));c.drawCircle(a,b,r*.73f,paint);}
+        if(focus>.05f)return;
         if(i<3&&show(12))text(c,Orbit.HOST[i],a+13*s,b-10*s,13,bodies[i],237);
         if(i==3&&show(11)){
             paint.setStrokeWidth(.65f*s);paint.setStyle(Paint.Style.STROKE);tint(ICE,opacity);
@@ -282,13 +284,8 @@ final class SkyPaint {
     void track(Orbit o){
         closeupActive=(endFocus||world.previewFocus)&&show(15)&&o.inCloseup();
         focus=closeupActive?o.focus():0;
-        lens=1;panX=panY=0;
-        if(focus<=0){if(o.debris==null||!show(15))releaseGlobe();return;}
-        for(int j=0;j<4;j++){
-            project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);
-            wideX[j]=x[j]-cx;wideY[j]=y[j]-cy;
-        }
-        panX=wideX[3]*focus;panY=wideY[3]*focus;lens=1+2.6f*focus*focus;
+        finale.Frame(closeupActive?o.f:null);
+        if(focus<=0&&(o.debris==null||!show(15)))releaseGlobe();
     }
     void field(Canvas c,Orbit o,long ms){
         int size=o.debris!=null?104:144;
@@ -297,18 +294,25 @@ final class SkyPaint {
             map=new FieldMap(size);
             globe=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         }
-        if(plotted!=o||ms>=nextField){
+        if(plotted!=o||ms>=nextField||lockedField!=closeupActive){
+            lockedField=closeupActive;
             map.Camera(ca,-sa,0,sa*ct,ca*ct,st,-sa*st,-ca*st,ct);
-            if(o.debris!=null)map.Density(o.debris);
+            if(o.debris!=null)map.Density(o.debris,lockedField);
             else map.Thermal(o.grid,o.air);
             globe.setPixels(map.Pixels,0,size,0,0,size,size);
             plotted=o;nextField=ms+65;
             legend=o.debris!=null?(en?"0     Density     ":"0     相对初始均值     ")+round(map.Peak*100)/100.+" ×"
                 :round((o.grid.Min-273.15)*10)/10.+(en?"    °C    ":"     表温 °C     ")+round((o.grid.Max-273.15)*10)/10.;
         }
-        float r=s*(o.debris!=null?(float)min(25,max(3,map.Extent*1.4))*(1-focus)+focus*93:2.6f+focus*82);
-        float a=x[3],b=y[3];box.set(a-r,b-r,a+r,b+r);
-        paint.setAlpha(255);c.drawBitmap(globe,null,box,paint);
+        if(o.debris!=null&&focus<1){
+            float wide=s*(float)min(25,max(3,map.Extent*1.4));
+            box.set(x[3]-wide,y[3]-wide,x[3]+wide,y[3]+wide);
+            paint.setAlpha(round(255*(1-focus)));c.drawBitmap(globe,null,box,paint);
+        }
+        if(focus<=0)return;
+        float r=s*(o.debris!=null?93:84.6f),a=sw*.5f,b=sh*.5f;
+        box.set(a-r,b-r,a+r,b+r);
+        paint.setAlpha(round(255*focus));c.drawBitmap(globe,null,box,paint);
         if(o.debris!=null&&focus>.05f){
             tint(WHITE,(int)(220*focus));
             for(int i=0;i<map.Markers.length;i+=2){
@@ -318,26 +322,29 @@ final class SkyPaint {
             c.drawPoints(dots,0,map.Markers.length,paint);paint.setStrokeCap(Paint.Cap.BUTT);
         }
         if(focus>.25&&show(8)){
-            float start=cx-78*s,y0=min(b+102*s,sh*.739f-20*s);
+            float start=a-78*s,y0=min(b+102*s,sh*.739f-20*s);
             for(int j=0;j<64;j++){
                 tint(map.Ramp[j*4],(int)(2.35*opacity*focus));
                 c.drawRect(start+j*2.44f*s,y0,start+(j+1)*2.44f*s+1,y0+3*s,paint);
             }
-            text(c,legend,cx,y0+17*s,10,ICE,(int)(245*focus));
+            text(c,legend,a,y0+17*s,10,ICE,(int)(245*focus));
         }
     }
     void overview(Canvas c){
-        float a=sw-47*s,b=cy-82*s,r=37*s;
+        float a=sw-47*s,b=sh*.5f-82*s,r=37*s;
         int alpha=(int)(focus*opacity*2.4f);
         tint(0xff071627,alpha*2/3);c.drawCircle(a,b,r,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.6f*s);
         tint(ICE,alpha/2);c.drawCircle(a,b,r,paint);c.drawCircle(a,b,r/2,paint);
         paint.setStyle(Paint.Style.FILL);
-        float range=1;
-        for(int j=0;j<4;j++)range=max(range,(float)hypot(wideX[j],wideY[j]));
         for(int j=0;j<4;j++){
+            float dx=(float)finale.X[j],dy=(float)finale.Y[j];
             tint(bodies[j],alpha);
-            c.drawCircle(a+wideX[j]*r*.84f/range,b+wideY[j]*r*.84f/range,2.2f*s,paint);
+            c.drawCircle(a+dx*r*.92f,b+dy*r*.92f,2.2f*s,paint);
+            if((finale.Outside&(1<<j))!=0){
+                paint.setStrokeWidth(s);
+                c.drawLine(a+dx*r*.92f,b+dy*r*.92f,a+dx*r*1.09f,b+dy*r*1.09f,paint);
+            }
         }
     }
     void draw(Canvas c,long ms,int w,int h){
@@ -366,16 +373,14 @@ final class SkyPaint {
         ratio=(float)(min(sw*.391,sh*.294)/range)*(world.demo<0?scale[0]*.01f:1);
         if(centered||(fitBodies&&world.view!=0&&world.demo<0)){
             if(framed!=o.f.Path){framing.Reset();framed=o.f.Path;}
-            panX=panY=0;lens=1;
             framing.Begin();
             for(int j=0;j<4;j++)if(show(j==3?15:14)){
                 project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);
                 framing.Add((x[j]-cx)/sw,(y[j]-cy)/sh);
             }
             framing.Fit(ms*.001,cx/sw,cy/sh,centered);
-            double wide=endFocus&&show(15)?1-o.focus():1;
-            cx+=framing.X*sw*wide;cy+=framing.Y*sh*wide;
-            ratio*=1+(framing.Scale-1)*wide;
+            cx+=framing.X*sw;cy+=framing.Y*sh;
+            ratio*=framing.Scale;
         }else framing.Reset();
         track(o);
         if(show(10)){
@@ -384,15 +389,18 @@ final class SkyPaint {
             c.drawLine(cx-ratio*.39f,cy,cx+ratio*.39f,cy,paint);paint.setStyle(Paint.Style.FILL);
         }
         for(int j=0;j<4;j++){
-            project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);if(show(j==3?15:14))trail(c,o,j);
+            project(j,o.p[j*3],o.p[j*3+1],o.p[j*3+2]);if(focus<1&&show(j==3?15:14))trail(c,o,j);
         }
         if(!o.broken&&focus<.2&&show(9)&&show(14)&&show(15)&&(o.triple||o.aligned||o.still!=0)){
             paint.setStrokeWidth(.8f*s);tint(ICE,opacity);
             for(int j=0;j<3;j++)c.drawLine(x[j],y[j],x[3],y[3],paint);
         }
-        if(show(14)&&focus<.88f)for(int j=0;j<3;j++)sun(c,j);
+        if(focus<1){
+            if(show(14))for(int j=0;j<3;j++)sun(c,j);
+            if(show(15)&&o.debris==null)sun(c,3);
+        }
         if(show(15)){
-            if(focus>0||o.debris!=null)field(c,o,ms);else sun(c,3);
+            if(focus>0||o.debris!=null)field(c,o,ms);
         }
         if(focus>0&&show(14)&&(mask&0x1fff)!=0)overview(c);
         if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
@@ -401,10 +409,9 @@ final class SkyPaint {
         if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&!closeupActive)
             closePair(c,o,ms);
         else pair.Clear();
-        if(world.awaiting()||world.demo<0&&!clean&&world.noticeSeconds>0&&!world.ended()){
-            boolean hold=world.awaiting();
-            String msg=hold?o.endReason(en)+(en?" · Tap to restart":"  ·  点此重启星系"):world.previousEnd;
-            float y=sh*(hold?.5f:.36f);
+        if(world.awaiting()){
+            String msg=o.endReason(en)+(en?" · Tap to restart":"  ·  点此重启星系");
+            float y=sh*.5f;
             paint.setTextAlign(Paint.Align.CENTER);paint.setStyle(Paint.Style.FILL);paint.setTextSize(15*s);
             float half=min(sw*.48f,paint.measureText(msg)/2+15*s);
             paint.setColor(0xe0132031);
@@ -574,9 +581,12 @@ final class SkyPaint {
         // The clock and temperature use independent display cadences.
         if(show(2)){
             long elapsed=Orbit.durationKey(o.time/Flight.DAY);
-            if(systemAge==null||systemNumber!=o.counts.SystemNumber||systemKey!=elapsed){
+            String reason=world.demo<0&&world.noticeSeconds>0&&!world.ended()?world.previousEnd:null;
+            if(systemAge==null||systemNumber!=o.counts.SystemNumber||systemKey!=elapsed||lastReason!=reason){
+                lastReason=reason;
                 systemKey=elapsed;systemNumber=o.counts.SystemNumber;
                 systemAge=o.counts.systemLabel(en)+(en?"    ·    Age ":"    ·    已存在 ")+Orbit.durationText(elapsed,en,groupYears);
+                if(reason!=null)systemAge+=(en?"    ·    Previous system: ":"    ·    上轮")+reason;
                 systemSize=fitTime(systemAge,.105f*scale[2]);
             }
             long key=Orbit.durationKey(((o.life>=4?o.died:o.time)-o.born)/Flight.DAY);

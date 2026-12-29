@@ -11,6 +11,24 @@ class FinaleCheck {
         for(int i=0;i<limit&&!done();i++)s.Advance(.1,false);
         Check(done(),"timed out at "+s.U.Seed+" / "+s.U.Years);
     }
+    static void VerifyFixedView(Surface f,DateTime time){
+        var s=f.World;var o=s.O;
+        int view=o.View;
+        double orbit=o.Azimuth,zoom=o.Zoom,tilt=o.Incline;
+        using(var expected=f.Capture(time)){
+            for(int i=0;i<4;i++){
+                o.View=i;o.Azimuth=orbit+.72*i;o.Incline=tilt-.25*i;o.Zoom=.5+.5*i;
+                s.Advance(.8,true);
+                using(var actual=f.Capture(time)){
+                    for(int x=582;x<1350;x+=6)for(int y=240;y<662;y+=7){
+                        if(x>1016&&x<1140)continue;
+                        Check(actual.GetPixel(x,y)==expected.GetPixel(x,y),"camera moved during fixed shot");
+                    }
+                }
+            }
+        }
+        o.View=view;o.Azimuth=orbit;o.Zoom=zoom;o.Incline=tilt;s.Advance(1,true);
+    }
     static void VerifyProjection(Surface f,DateTime time){
         var scene=f.World;
         using(var expected=f.Capture(time)){
@@ -58,6 +76,7 @@ class FinaleCheck {
                 Until(s,()=>s.U.Dead&&s.EndFocus==1);
                 using(var img=f.Capture(now))img.Save("work/fire.png",ImageFormat.Png);
                 VerifyProjection(f,now);
+                VerifyFixedView(f,now);
                 s.Advance(1,false);
                 Check(s.U.Dead&&s.U.Civilization==2&&s.U.Book.Used==1,"premature rebirth");
                 Until(s,()=>s.U.Seed==158);
@@ -95,6 +114,7 @@ class FinaleCheck {
                 Until(s,()=>s.Split.Seconds>=1.48);
                 using(var img=f.Capture(now))img.Save("work/rupture21.png",ImageFormat.Png);
                 VerifyProjection(f,now);
+                VerifyFixedView(f,now);
                 Until(s,()=>s.Split.Seconds>=3.45);
                 using(var img=f.Capture(now))img.Save("work/debris21.png",ImageFormat.Png);
                 o.Manual=true;Until(s,()=>s.Waiting);
@@ -106,6 +126,13 @@ class FinaleCheck {
                 s.RestartLive();Check(s.U.Counts.SystemNumber==system+1&&s.U.Civilization==civ+1,"ignore duplicate continue");
                 Check(GL.glGetError()==0,"render");
                 s.NewSystem();Check(s.U.Counts.SystemNumber==1&&s.U.Civilization==1&&s.U.Time==0,"manual reset");
+                o.Mode=4;o.Seed=8;o.RandomExchange=false;o.EvolutionMode=Evolution.Novel;o.Manual=false;
+                o.EndFocus=false;o.Speed=1;o.View=3;o.Chronicle=true;
+                s.NewSystem();s.U.Advance(20/Flight.YEAR);
+                Check(s.U.ExchangeDone&&s.U.EndReason(false)=="行星持续逃逸","expected escape");
+                s.Advance(.6,false);s.Advance(.9,false);
+                Check(s.U.NoticeSeconds>0&&s.U.Counts.SystemNumber==2,"notice starts");
+                using(var img=f.Capture(now))img.Save("work/escape318.png",ImageFormat.Png);
                 Console.WriteLine("PASS natural rollover over 7 seeds, rebirth, pause, focus, example, manual reset");
             }
             return 0;

@@ -81,6 +81,13 @@ class ReadoutCheck {
                 s.World.Suspended=false;s.World.NewSystem();s.Frame(now.AddMilliseconds(2050));
                 Check(Field<long>(h,"lastAge")==0&&Field<long>(h,"lastSystemAge")==0&&Field<long>(h,"lastActive")==0,"age survived restart");
                 Check(Field<int>(h,"lastTemperature")==Math.Round(10*s.World.U.Temperature),"stale restart");
+                var fresh=s.World.U;fresh.PreviousEnd="行星持续逃逸";fresh.NoticeSeconds=2.6;
+                s.Frame(now.AddSeconds(3));
+                Check(Field<string>(h,"lastReason")==fresh.PreviousEnd&&Field<Layer>(h,"notice")==null,"escape belongs to the chronology");
+                int row=Revision(h,"systemAge");
+                s.Frame(now.AddSeconds(4));Check(Revision(h,"systemAge")==row,"cached chronology");
+                fresh.NoticeSeconds=0;s.Frame(now.AddSeconds(5));
+                Check(Field<string>(h,"lastReason")==null&&Revision(h,"systemAge")==row+1,"notice expires even at same year");
                 Console.WriteLine("{0}: speed 120/120, graph texture uploads {1}, temperature samples {2}/2s, years 1.20 -> 1.26",
                     s.Composed?"DComp":"GL",end-first,updates);
             }

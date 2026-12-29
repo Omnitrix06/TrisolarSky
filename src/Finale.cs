@@ -6,8 +6,8 @@ namespace Trisolar
 {
     sealed partial class Scene
     {
-        float focus,lens;
-        V pan;
+        float focus;
+        readonly FinaleView finale=new FinaleView();
         uint globe;
         Layer map;
         float mapScale;
@@ -26,14 +26,6 @@ namespace Trisolar
                 return (float)(t*t*(3-2*t));
             }
         }
-        void FocusCamera(){
-            float amount=EndFocus;
-            if(amount<=0)return;
-            pan=Wide(Split==null?U.P[3]:Split.Centre)-new V(cx,cy);
-            focus=amount;
-            // Centre first, then zoom. Keep even an off-centre planet inside the frame.
-            lens=1+2.6f*focus*focus;
-        }
         // One pending map, one completed front buffer. The worker never touches the
         // live integrator, OpenGL, or the pixels currently being displayed.
         sealed class Projection {
@@ -42,6 +34,7 @@ namespace Trisolar
             readonly Particles cloud;
             readonly WaitCallback project;
             internal volatile bool Done;
+            bool fixedView;
             internal double Air,Low,High,Closest;
             internal Projection(int width,Particles source){
                 Back=new FieldMap(width);
@@ -49,11 +42,11 @@ namespace Trisolar
                 project=Raster;
             }
             void Raster(object state){
-                if(cloud==null)Back.Thermal(climate,Air);else Back.Density(cloud);
+                if(cloud==null)Back.Thermal(climate,Air);else Back.Density(cloud,fixedView);
                 Done=true;
             }
-            internal void Start(Universe u,V right,V down,V front){
-                Done=false;
+            internal void Start(Universe u,V right,V down,V front,bool locked){
+                Done=false;fixedView=locked;
                 if(cloud==null){
                     climate.TakeSurface(u.Grid);
                     Low=climate.Min;High=climate.Max;Air=u.Air;
@@ -65,7 +58,7 @@ namespace Trisolar
             }
         }
         Projection projection;
-        bool pending;
+        bool pending,lockedField;
         double shownMin,shownMax,shownAir,shownClosest;
         FieldMap field;
         Universe rendered;
@@ -122,10 +115,11 @@ namespace Trisolar
             if(key!=null){key.Dispose();key=null;keyText=null;}
         }
         void DrawField(){
-            bool broken=Split!=null;
+            bool broken=Split!=null,locked=CloseupActive;
             double frame=broken?Split.Seconds:U.Time;
             int width=broken?192:Math.Max(224,Math.Min(448,(int)(405*scale)));
-            if(field==null||field.Size!=width||rendered!=U||mappedCloud!=U.F.Cloud){
+            if(field==null||field.Size!=width||rendered!=U||mappedCloud!=U.F.Cloud||lockedField!=locked){
+                lockedField=locked;
                 ReleaseField();field=new FieldMap(width);mappedCloud=U.F.Cloud;
                 if(Interactive)projection=new Projection(width,broken?Split.Model:null);
             }
@@ -135,31 +129,35 @@ namespace Trisolar
                 revision++;pending=false;
             }
             double interval=broken?1e-10:Universe.Rate*(Example==8?.78:O.Speed)*.033;
-            if(!pending&&(rendered!=U||Math.Abs(frame-lastFrame)>=interval||(right-lastRight).Sq+(down-lastDown).Sq>.00002)){
+            if(!pending&&(rendered!=U||Math.Abs(frame-lastFrame)>=interval||!locked&&(right-lastRight).Sq+(down-lastDown).Sq>.00002)){
                 if(Interactive){
-                    pending=true;projection.Start(U,right,down,front);
+                    pending=true;projection.Start(U,right,down,front,locked);
                 }else{
                     field.Camera(right.X,right.Y,right.Z,down.X,down.Y,down.Z,front.X,front.Y,front.Z);
-                    if(broken){field.Density(Split.Model);shownClosest=Split.Model.Closest;}
+                    if(broken){field.Density(Split.Model,locked);shownClosest=Split.Model.Closest;}
                     else{field.Thermal(U.Grid,U.Air);shownMin=U.Grid.Min;shownMax=U.Grid.Max;shownAir=U.Air;}
                     revision++;
                 }
                 rendered=U;lastFrame=frame;lastRight=right;lastDown=down;
             }
-            if(revision==0){Sun(3);return;}
-            float x=(float)star[3].X,y=(float)star[3].Y;
-            float wide=broken?(float)Math.Min(70,Math.Max(6,field.Extent*4)):4;
-            float r=scale*(wide+focus*((broken?244:207)-wide));
+            if(revision==0){if(broken)Sun(3);return;}
+            float px=(float)star[3].X,py=(float)star[3].Y;
+            float wide=scale*(float)Math.Min(70,Math.Max(6,field.Extent*4));
             if(Composition.Current!=null){
-                DensityLayer(Composition.Current,x,y,r,fade);return;
+                DensityLayer(Composition.Current,px,py,wide,fade);return;
             }
             if(glRevision!=revision){globe=GL.UploadField(field,globe);glRevision=revision;}
-            GL.Field(globe,x,y,r,fade);
+            if(broken&&focus<1)GL.Field(globe,px,py,wide,(1-focus)*fade);
+            if(focus<=0)return;
+            // Fade the live detail in at a fixed screen position. It must not
+            // inherit the automatic wide shot's pan, scale or mouse tracking.
+            float x=w*.5f,y=h*.5f,r=scale*(broken?244:207);
+            GL.Field(globe,x,y,r,focus*fade);
             if(broken&&focus>.05f)DrawMassPoints(x,y,r);
             if(!O.Clean&&O.SkyEvents&&focus>.2f){
                 long tick=System.Diagnostics.Stopwatch.GetTimestamp()/(System.Diagnostics.Stopwatch.Frequency/8);
                 if(key==null||keyTick!=tick||keyScale!=scale){FieldKey(broken);keyTick=tick;}
-                key.At(cx-Math.Min(w*.345f,531*scale),cy-52*scale,focus*fade*O.InfoOpacity*.01f);
+                key.At(x-Math.Min(w*.345f,531*scale),y-52*scale,focus*fade*O.InfoOpacity*.01f);
             }
         }
         void FieldKey(bool broken){
@@ -209,18 +207,17 @@ namespace Trisolar
                     }
                 });
             }
-            float x=cx+Math.Min(w*.345f,531*scale),y=cy-64*scale;
+            float x=w*.5f+Math.Min(w*.345f,531*scale),y=h*.5f-64*scale;
             float alpha=(focus-.08f)/.92f*fade*O.InfoOpacity*.01f;
             map.At(x,y+12*scale,alpha);
             GL.Plus();
-            double range=Math.Min(w,h)*.285;
             for(int i=0;i<4;i++){
-                points[i]=Wide(Split==null?U.P[i]:Split.Location(i))-new V(cx,cy);
-                range=Math.Max(range,points[i].Length);
-            }
-            for(int i=0;i<4;i++){
-                V d=points[i]*(92*scale/range);
-                float px=x+(float)d.X,py=y+(float)d.Y;
+                float dx=(float)finale.X[i],dy=(float)finale.Y[i];
+                float px=x+dx*102*scale,py=y+dy*102*scale;
+                if((finale.Outside&(1<<i))!=0){
+                    GL.Leader(px,py,dx*11*scale,dy*11*scale,1.4f*scale,alpha);
+                    GL.Plus();
+                }
                 Flare(3,px,py,scale*24,color[i,0],color[i,1],color[i,2],alpha*.72f);
                 Flare(2,px,py,scale*6,color[i,0],color[i,1],color[i,2],alpha);
             }

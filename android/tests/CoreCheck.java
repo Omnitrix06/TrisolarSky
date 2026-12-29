@@ -229,6 +229,17 @@ class CoreCheck {
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.256),true).equals("1.26 yr"),"year rounding");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.2),false).equals("1.20 年"),"trailing zero");
         verify(Orbit.durationText(Orbit.durationKey(365.25*1.03),false).equals("1.03 年"),"leading zero");
+        FinaleView overview=new FinaleView();Flight sky=make(0,1,0).f;
+        overview.Frame(sky);double anchor=overview.X[1];sky.P[9]=1000;overview.Frame(sky);
+        verify(overview.X[1]==anchor&&overview.Outside==8,"fixed overview");
+        sky.P[3]+=.01;overview.Frame(sky);verify(overview.X[1]!=anchor,"moving stars");
+        overview.Frame(null);overview.Frame(sky);verify(overview.Outside==0,"shot boundary");
+        FieldMap planetMap=new FieldMap(80);ClimateGrid fixedGrid=new ClimateGrid(255);
+        fixedGrid.Orient(0,1,0,0,0,0,0,0,0,0);fixedGrid.Step(.006,255,1);
+        planetMap.Thermal(fixedGrid,1);int[] basePixels=planetMap.Pixels.clone();
+        fixedGrid.Spin+=1.9;planetMap.Camera(0,0,1,1,0,0,0,1,0);planetMap.Thermal(fixedGrid,1);
+        verify(java.util.Arrays.equals(basePixels,planetMap.Pixels),"fixed geographic view");
+        System.out.println("PASS locked overview, edge marker, live bodies and fixed geographic view");
         Orbit shot=make(0,1,0);shot.life=4;shot.closeSeconds=0;
         verify(shot.inCloseup()&&shot.focus()==0,"reserve inset before zoom");
         shot.closeSeconds=5.99;verify(shot.inCloseup(),"reserve while returning");

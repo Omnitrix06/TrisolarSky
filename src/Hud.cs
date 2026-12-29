@@ -128,7 +128,7 @@ namespace Trisolar
         double graphStamp=-1;
         float graphShift;
         Layer[] names=new Layer[3];
-        string lastSummary,lastSignal,lastStatus,lastEra,lastCause;
+        string lastSummary,lastSignal,lastStatus,lastEra,lastCause,lastReason;
         int lastSerial,lastHost;
         long lastAge=-1,lastSystemAge=long.MinValue,lastActive=long.MinValue;
         bool lastYears;
@@ -160,7 +160,7 @@ namespace Trisolar
         public Hud(int width,int height,float s)
         {
             w=width;h=height;scale=s;
-            clock=new Layer(460,176,s); summary=new Layer(460,68,s);systemAge=new Layer(320,28,s);
+            clock=new Layer(460,176,s); summary=new Layer(460,68,s);systemAge=new Layer(460,28,s);
             status=new Layer(338,134,s);
             signal=new Layer(680,78,s);
             velocity=new Layer(240,134,s); graph=new Layer(388,70,s);marker=new Layer(246,110,s);
@@ -241,11 +241,12 @@ namespace Trisolar
         // The live clock survives civilization changes. Only a new system resets it.
         void SystemAge(Universe u,Options o){
             long key=DurationKey(u.Time);
-            if(lastSystemAge==key)return;
-            lastSystemAge=key;
-            systemAge.Redraw(g=>Label(g,u.Counts.SystemLabel(o.English)+(o.English?"     ·     Age ":"     ·     已存在 ")+
-                DurationText(key,o),
-                160,14,15,"Microsoft YaHei UI",Muted,170,maxWidth:312));
+            string reason=u.NoticeSeconds>0&&!u.Ended(o)?u.PreviousEnd:null;
+            if(lastSystemAge==key&&lastReason==reason)return;
+            lastSystemAge=key;lastReason=reason;
+            string line=u.Counts.SystemLabel(o.English)+(o.English?"     ·     Age ":"     ·     已存在 ")+DurationText(key,o);
+            if(reason!=null)line+=(o.English?"     ·     Previous system: ":"     ·     上轮")+reason;
+            systemAge.Redraw(g=>Label(g,line,230,14,15,"Microsoft YaHei UI",Muted,170,maxWidth:452));
         }
         void Summary(Universe u,Options o)
         {
@@ -523,11 +524,8 @@ namespace Trisolar
             quick.At(MenuX(o),page==1?MenuY(o):y>=226*scale?94*scale:Math.Min(h-94*scale,MenuY(o)+45*scale),alpha);
         }
         void RestartNotice(Universe u,Options o,int demo){
-            if(demo>=0)return;
-            bool hold=u.WaitingForUser(o);
-            if(!hold&&(o.Clean||u.NoticeSeconds<=0||u.PreviousEnd==null||u.Ended(o)))return;
-            string alert=hold?u.EndReason(o.English)+(o.English?" · Click to restart":"  ·  点此重启星系"):
-                u.PreviousEnd;
+            if(demo>=0||!u.WaitingForUser(o))return;
+            string alert=u.EndReason(o.English)+(o.English?" · Click to restart":"  ·  点此重启星系");
             if(notice==null)notice=new Layer(420,52,scale);
             if(lastNotice!=alert){
                 lastNotice=alert;
@@ -536,7 +534,7 @@ namespace Trisolar
                     Label(g,alert,210,26,18,"Microsoft YaHei UI",Ice,230,maxWidth:366);
                 });
             }
-            notice.At(w*.5f,hold?h*.5f:h*.36f);
+            notice.At(w*.5f,h*.5f);
         }
         static string TranslateNote(string note){
             string s=Terms.Text(note).Replace(" 年"," y").Replace(" 日"," d").Replace("第 ","#").Replace(" 号文明","").Replace("毁于"," lost to ");
@@ -631,7 +629,8 @@ namespace Trisolar
             bool update=tick!=dataTick||last<0||u.Time<last;
             dataTick=tick;
             if(o.Chronicle&&!(close&&o.SkyEvents)){
-                if(last!=u.Time||lastSummary==null){Summary(u,o);SystemAge(u,o);}
+                if(last!=u.Time||lastSummary==null)Summary(u,o);
+                SystemAge(u,o);
                 float x=demo?center:Px(o,2),row=demo?next+34*scale:Py(o,2),mag=o.Magnify(2)*.01f;
                 summary.At(x,row,opacity,mag);
                 systemAge.At(x,row+(o.Place.Stacked?42:27)*scale*mag,opacity,mag);

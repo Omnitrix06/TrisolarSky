@@ -19,7 +19,15 @@ class PhysicsCheck {
         Check(reverse.At(1,0,0)<reverse.At(-1,0,0),"reverse illumination");
         var field=new FieldMap(192);field.Camera(1,0,0,0,1,0,0,0,1);
         field.Thermal(grid,1);int[] pixels=field.Pixels.ToArray();
+        grid.Spin+=1.9;field.Camera(0,0,1,1,0,0,0,1,0);
+        field.Thermal(grid,1);Check(pixels.SequenceEqual(field.Pixels),"body-fixed view changed with spin");
         field.Thermal(reverse,1);Check(!pixels.SequenceEqual(field.Pixels),"raster insensitive to flux");
+        var view=new FinaleView();var sky=new Universe(0,1,0).F;
+        view.Frame(sky);double anchorX=view.X[1],anchorY=view.Y[1];
+        sky.P[9]=1000;view.Frame(sky);
+        Check(anchorX==view.X[1]&&anchorY==view.Y[1]&&view.Outside==8,"overview rescaled");
+        sky.P[3]+=.01;view.Frame(sky);Check(view.X[1]!=anchorX,"overview frozen");
+        view.Frame(null);view.Frame(sky);Check(view.Outside==0,"new shot reuses old scale");
         Console.WriteLine("PASS reversing illumination changes both the temperature gradient and pixels");
         var earth=new Universe(0,1,0);
         Check(Math.Abs(earth.F.Radius[3]*Flight.KM-6371)<.01,"Earth radius");

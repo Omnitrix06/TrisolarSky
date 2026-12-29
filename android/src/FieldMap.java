@@ -1,11 +1,40 @@
 package app.trisolar.sky;
 
+// A short orthographic shot about the barycentre. Keep its scale until
+// the shot ends. An out-of-frame body gets a direction mark on the rim.
+final class FinaleView {
+    Flight target;
+    double radius;
+    public final double[] X=new double[4],Y=new double[4];
+    public int Outside;
+    public void Frame(Flight f){
+        if(f==null){target=null;return;}
+        if(target!=f){
+            target=f;
+            double far=0;
+            for(int k=0;k<12;k+=3){
+                double a=f.P[k],b=f.P[k+1],c=f.P[k+2];
+                far=Math.max(far,a*a+b*b+c*c);
+            }
+            radius=Math.max(1.75,1.25*Math.sqrt(far));
+        }
+        Outside=0;
+        for(int i=0;i<4;i++){
+            double x=f.P[3*i]/radius,y=-f.P[3*i+1]/radius;
+            double q=x*x+y*y;
+            if(q>1){
+                double length=Math.sqrt(q);
+                x/=length;y/=length;Outside|=1<<i;
+            }
+            X[i]=x;Y[i]=y;
+        }
+    }
+}
 final class FieldMap {
     public final int Size;
     public final int[] Pixels;
     public final int[] Ramp=new int[256];
     final double[] axes=new double[9];
-    final double[] local=new double[9];
     float[] column;
     public double[] Markers;
     public double Peak,Extent;
@@ -33,12 +62,8 @@ final class FieldMap {
         }
     }
     public void Thermal(ClimateGrid grid,double air){
-        double c=Math.cos(grid.Spin),s=Math.sin(grid.Spin);
-        double co=Math.cos(ClimateGrid.Obliquity),si=Math.sin(ClimateGrid.Obliquity);
-        for(int a=0;a<9;a+=3){
-            double x=axes[a],y=axes[a+1]*co+axes[a+2]*si;
-            local[a]=x*c+y*s;local[a+1]=y*c-x*s;local[a+2]=axes[a+2]*co-axes[a+1]*si;
-        }
+        // The climate cells already co-rotate with the planet. Always show
+        // the same meridian with north up, leaving the solar forcing live.
         double span=Math.max(.001,grid.Max-grid.Min);
         Palette(Unit((grid.Max-260)/110));
         for(int j=0;j<Size;j++)for(int i=0;i<Size;i++){
@@ -46,8 +71,7 @@ final class FieldMap {
             double u=(2*i+1.0)/Size-1,v=(2*j+1.0)/Size-1,q=1-u*u-v*v;
             if(q<=0){Pixels[id]=0;continue;}
             double w=Math.sqrt(q);
-            double x=u*local[0]+v*local[3]+w*local[6],y=u*local[1]+v*local[4]+w*local[7],z=u*local[2]+v*local[5]+w*local[8];
-            double t=Unit((grid.At(x,y,z)-grid.Min)/span);
+            double t=Unit((grid.At(w,u,-v)-grid.Min)/span);
             int rgb=Ramp[(int)(255*t)];
             double line=Math.abs(t*8-Math.floor(t*8+.5));
             double contour=t>.01&&t<.99?Unit(1-line*32)*.33:0;
@@ -59,7 +83,9 @@ final class FieldMap {
     }
     // Project each volume element with a normalized compact kernel. The field is
     // column mass in units of the original sphere's mean projected mass per area.
-    public void Density(Particles p){
+    public void Density(Particles p){Density(p,false);}
+    public void Density(Particles p,boolean fixedView){
+        if(fixedView)Camera(1,0,0,0,-1,0,0,0,1);
         if(column==null){column=new float[Pixels.length];Markers=new double[Particles.Count*2];}
         java.util.Arrays.fill(column,0);
         double r=p.R,half=Size*.5,max=1;
@@ -71,6 +97,7 @@ final class FieldMap {
             max=Math.max(max,Math.sqrt(a*a+b*b)/r);
         }
         double h=1.55*Math.sqrt(2)/(Math.sqrt(Particles.Lattice)+Math.sqrt(.5));
+        if(fixedView)max=Math.max(max,p.Span);
         Extent=(max+h)*1.03;
         double k=half/Extent,radius=Math.max(2.6,k*h),inv=1/(radius*radius);
         double norm=3*k*k*inv/Particles.Count;

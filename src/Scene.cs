@@ -89,7 +89,7 @@ namespace Trisolar
             if(!successor)History.Clear();
             else{
                 U.Counts.Inherit(old.Counts);U.Book=old.Book;
-                U.PreviousEnd=old.EndReason(O.English)+"  →  "+U.Counts.SystemLabel(O.English);U.NoticeSeconds=2.6;
+                U.PreviousEnd=old.EndReason(O.English);U.NoticeSeconds=2.6;
                 U.Book.Note(old.EndReason(false)+" → "+U.Counts.SystemLabel(false)+" · "+(U.Custom?"自定义":"种子 "+U.Seed)+" · 第 "+U.Civilization+" 号文明");
             }
             extent=Framing();
@@ -165,20 +165,14 @@ namespace Trisolar
             if(framed!=U.F.Path){fit.Reset();framed=U.F.Path;}
             fit.Begin();
             for(int i=0;i<4;i++)if(i==3?O.Planet:O.Suns){
-                V p=Wide(Split==null?U.P[i]:Split.Location(i));
+                V p=Project(Split==null?U.P[i]:Split.Location(i));
                 fit.Add((p.X-cx)/w,(p.Y-cy)/h);
             }
             fit.Fit(now,cx/w,cy/h,CenteredZoom);
-            double wide=1-EndFocus;
-            cx+=(float)(fit.X*w*wide);cy+=(float)(fit.Y*h*wide);
-            k*=1+(fit.Scale-1)*wide;
+            cx+=(float)(fit.X*w);cy+=(float)(fit.Y*h);
+            k*=fit.Scale;
         }
         V Project(V p){
-            V q=Wide(p);
-            if(focus<=0)return q;
-            return new V(cx+(q.X-cx-pan.X*focus)*lens,cy+(q.Y-cy-pan.Y*focus)*lens,q.Z);
-        }
-        V Wide(V p){
             p-=origin;
             double x=right.X*p.X+right.Y*p.Y+right.Z*p.Z;
             double y=down.X*p.X+down.Y*p.Y+down.Z*p.Z;
@@ -218,7 +212,7 @@ namespace Trisolar
             for(int i=0;i<count;i++){
                 double t=i/(double)(count-1);
                 double width=scale*(2.75+4.64*t)*points[i].Z;
-                float lum=(float)(style.Intensity(t)*fade*(1-.85*focus)*Math.Min(1,width/4.05));
+                float lum=(float)(style.Intensity(t)*fade*(1-focus)*Math.Min(1,width/4.05));
                 if(i>0 && i<count-2)lum*=(float)Math.Min(1,.21+normal[i].Z/(scale*.72));
                 Pair(i,points[i],normal[i],Math.Max(1.85,Math.Max(4.05,width)*style.Width*.01),lum*r,lum*g,lum*b);
             }
@@ -270,12 +264,14 @@ namespace Trisolar
             if(retained==null)SkyLayer.Draw(O);else SkyLayer.Compose(O,retained,now.Ticks);
             if(CenteredZoom){cx=w*.5f;cy=h*.5f;}
             else{cx=w*O.Pos(0,true)*.001f;cy=h*O.Pos(0,false)*.001f;}
-            focus=0;Camera(now.Ticks*1e-7);FocusCamera();
+            Camera(now.Ticks*1e-7);
+            focus=EndFocus;
+            finale.Frame(CloseupActive?U.F:null);
             if(ObserveHud&&O.Guide)hud.Grid(cx,cy,O.InfoOpacity*.01f*(1-focus),k);
             if(retained==null)GL.Plus();
             for(int i=0;i<4;i++){
                 star[i]=Project(Split==null?U.P[i]:Split.Location(i));
-                if((i==3?O.Planet:O.Suns)&&O.Tails[i].Visible)Trail(i);
+                if(focus<1&&(i==3?O.Planet:O.Suns)&&O.Tails[i].Visible)Trail(i);
             }
             for(int i=1;i<4;i++)for(int j=i;j>0&&star[order[j]].Z<star[order[j-1]].Z;j--){
                 int tmp=order[j];order[j]=order[j-1];order[j-1]=tmp;
@@ -283,7 +279,7 @@ namespace Trisolar
             // Keep the expensive light textures in stable slots when an event starts.
             if(retained!=null){for(int i=0;i<4;i++)if(i==3?(O.Planet&&Split==null):O.Suns)Sun(i);}
             if(ObserveHud && O.EventLines && O.Suns && O.Planet && Split==null&&focus<.2f)Signals();
-            if(retained==null&&focus<1)foreach(int i in order)if(i==3?(O.Planet&&Split==null&&focus==0):O.Suns)Sun(i);
+            if(retained==null&&focus<1)foreach(int i in order)if(i==3?(O.Planet&&Split==null):O.Suns)Sun(i);
             if(O.Planet&&(focus>0||Split!=null))DrawField();else ReleaseField();
             if(ObserveHud&&O.StarNames&&O.Suns)hud.Names(star,O.InfoOpacity*.01f*fade*(1-focus));
             if(focus>.08f&&!O.Clean&&O.Suns)Overview();
