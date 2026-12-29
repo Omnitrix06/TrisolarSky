@@ -130,18 +130,41 @@ class CoreCheck {
             if(seed==1)verify(u.host<0&&!u.handingOver(),"free drift");
             System.out.println("PASS exchange "+seed+" changes "+u.transfers+" gap "+longest);
         }
+        int previousSeed=1;
+        for(int run=0;run<64;run++){
+            int seed=Orbit.freshExchange(previousSeed);
+            Orbit generated=make(4,seed,0);
+            verify(seed>=Orbit.FIRST_RANDOM&&seed!=previousSeed&&generated.years()==0&&generated.transfers==0,"random launch");
+            for(int i=0;i<4;i++)for(int j=i+1;j<4;j++)
+                verify(Math.sqrt(generated.f.Distance2(3*i,3*j))>generated.f.Radius[i]+generated.f.Radius[j],"launch overlap");
+            verify(generated.elements().equals(make(4,seed,0).elements()),"reproducible");
+            previousSeed=seed;
+        }
+        Orbit referenceSeed=make(4,42204212,0);
+        verify(Math.abs(referenceSeed.p[0]+.49906590478667195)<1e-12&&Math.abs(referenceSeed.v[9]+1.9939548847104043)<1e-12,"portable random seed");
+        Orbit distantBound=make(4,1,0);distantBound.f.Path.Configure(Evolution.Novel);
+        distantBound.configureRules(true,0,0,true);distantBound.advance(35/Flight.YEAR);
+        verify(!distantBound.ended(true)&&distantBound.host<0&&Math.min(distantBound.r[0],Math.min(distantBound.r[1],distantBound.r[2]))*Flight.AU>45,"remote planet still bound");
+        Orbit escaped=make(4,8,0);escaped.f.Path.Configure(Evolution.Novel);
+        escaped.configureRules(true,0,0,true);escaped.advance(20/Flight.YEAR);
+        verify(escaped.exchangeDone&&escaped.years()>17.20&&escaped.years()<17.24&&escaped.endReason(false).equals("行星持续逃逸"),"sustained escape");
+        escaped.configureRules(true,0,0,false);escaped.advance(5/Flight.YEAR);
+        verify(!escaped.ended(true)&&escaped.years()>22,"escape disabled");
+        escaped.f.Path.Configure(Evolution.Natural);escaped.configureRules(true,0,0,true);escaped.advance(5/Flight.YEAR);
+        verify(!escaped.ended(true)&&escaped.years()>27,"unrestricted natural evolution");
+        System.out.println("PASS random launches, escape, drift and natural evolution");
         Orbit driftCase=make(4,1,0);driftCase.f.Path.Configure(Evolution.Novel);
-        driftCase.configureRules(true,1,0);driftCase.advance(6/Flight.YEAR);
+        driftCase.configureRules(true,1,0,true);driftCase.advance(6/Flight.YEAR);
         verify(driftCase.exchangeDone&&driftCase.host<0&&driftCase.years()>3.21&&driftCase.years()<3.24,"drift timer");
-        driftCase.configureRules(true,0,0);driftCase.advance(1/Flight.YEAR);
+        driftCase.configureRules(true,0,0,true);driftCase.advance(1/Flight.YEAR);
         verify(!driftCase.ended(true)&&driftCase.years()>4,"disable pending drift");
         Orbit stay=make(4,2,0);stay.f.Path.Configure(Evolution.Novel);
-        stay.configureRules(true,0,1);stay.advance(6/Flight.YEAR);
+        stay.configureRules(true,0,1,true);stay.advance(6/Flight.YEAR);
         verify(stay.exchangeDone&&stay.host>=0&&stay.years()>1&&stay.years()<2.2&&stay.endReason(false).contains("同一主星"),"host timer");
         Orbit breakup=make(4,7,0);breakup.f.Path.Configure(Evolution.Novel);
-        breakup.configureRules(false,0,0);breakup.advance(27/Flight.YEAR);
+        breakup.configureRules(false,0,0,false);breakup.advance(27/Flight.YEAR);
         verify(breakup.f.Path.Ejected>=0&&!breakup.ended(true),"optional breakup");
-        breakup.configureRules(true,0,0);
+        breakup.configureRules(true,0,0,true);
         verify(breakup.ended(true)&&breakup.endReason(false).equals("三星瓦解"),"breakup restart");
         for(int q=0;q<3;q++){
             SeedSpace space=SeedSpace.exchange(new FileInputStream(file));space.plane=q;

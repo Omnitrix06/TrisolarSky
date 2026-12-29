@@ -80,6 +80,10 @@ namespace Trisolar
             QuickPage=0;EndSample();Split=null;fade=1;waiting=0;
             var old=U;
             int firstCivilization=successor?old.Civilization+1:1;
+            if(O.Mode==4){
+                if(!O.Custom&&O.RandomExchange)O.Seed=Universe.FreshExchange(old==null?O.Seed:old.Seed);
+                else if(O.Seed>Universe.ExchangeCount)O.Seed=1;
+            }
             U=new Universe(O.Mode==3?2:O.Mode,O.Seed,0,firstCivilization,O,old==null?null:old.Track);
             // A manual restart has the same empty history as a new save.
             if(!successor)History.Clear();
@@ -93,7 +97,7 @@ namespace Trisolar
         }
         // A new graphics context is still the same running process.
         public void ContinueFrom(Scene old){
-            U=old.U;Split=old.Split;waiting=old.waiting;extent=old.extent;fade=old.fade;angle=old.angle;
+            U=old.U;O.Seed=U.Seed;Split=old.Split;waiting=old.waiting;extent=old.extent;fade=old.fade;angle=old.angle;
             azimuth=old.azimuth;tilt=old.tilt;roll=old.roll;zoom=old.zoom;
             SkyLayer.seconds=old.SkyLayer.seconds;SkyLayer.phase=old.SkyLayer.phase;
             foreach(var line in old.History)History.Enqueue(line);

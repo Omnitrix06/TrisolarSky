@@ -78,7 +78,7 @@ namespace Trisolar
                 SpawnPair(0,1,.608,1.6+r*2,.44,1.15,.14);
                 SpawnPair(2,3,.46,-.6-r*.7,Math.PI-.34,.8,.11);
             }
-            else if(mode==4)StartExchange();
+            else if(mode==4){if(seed<=ExchangeCount)StartExchange();}
             else if(mode==1)
             {
                 // Equal-mass figure eight. The faint fourth body starts in a wider orbit.
@@ -106,12 +106,17 @@ namespace Trisolar
                 F.P[k]=P[j].X;F.P[k+1]=P[j].Y;F.P[k+2]=P[j].Z;
                 F.V[k]=Speed[j].X;F.V[k+1]=Speed[j].Y;F.V[k+2]=Speed[j].Z;
             }
+            if(mode==4&&seed>=FirstRandom)new PlanetEscape.Launch(seed).Fill(F);
             if(settings!=null){
                 F.Lum[0]=settings.LightA;F.Lum[1]=settings.LightB;F.Lum[2]=settings.LightC;
                 if(settings.Custom)Custom=Elements.Read(settings.Elements,F);
                 ConfigureEvolution(settings);
             }
             if(!Custom&&mode==2&&seed>=9001&&seed<=9005)F.Preset(seed);else F.Init();
+            if(Exchange&&seed>=FirstRandom){
+                LaunchState=new double[24];
+                Array.Copy(F.P,LaunchState,12);Array.Copy(F.V,0,LaunchState,12,12);
+            }
             Sync();
             Civilization=firstCivilization;
             Observe(0);

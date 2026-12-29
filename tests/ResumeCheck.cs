@@ -6,7 +6,7 @@ using Trisolar;
 class ResumeCheck {
     static void Check(bool ok,string msg){if(!ok)throw new Exception(msg);}
     static Options Settings(int mode,int seed){
-        return new Options{Mode=mode,Seed=seed,ResumeEvolution=true,MassModel=1,View=3};
+        return new Options{Mode=mode,Seed=seed,ResumeEvolution=true,MassModel=1,View=3,RandomExchange=false};
     }
     static void Equal(Scene a,Scene b,string path){
         Checkpoint.Save(a,path);
@@ -126,6 +126,19 @@ class ResumeCheck {
                 a.U.Advance(1);b.U.Advance(1);
                 Check(a.U.ExchangeDone&&b.U.ExchangeDone&&a.U.Time==b.U.Time,"drift timer after resume");
                 Equal(a,b,path);
+            }
+            using(var a=new Scene(800,450,Settings(4,8)))
+            using(var b=new Scene(800,450,Settings(4,1))){
+                a.U.Advance(16/Flight.YEAR);Checkpoint.Save(a,path);
+                b.O.RandomExchange=true;
+                Check(Checkpoint.Load(b,path)&&b.U.Seed==8&&b.U.LaunchState==null,"fixed save with random option on");
+                a.U.Advance(3/Flight.YEAR);b.U.Advance(3/Flight.YEAR);
+                Check(a.U.ExchangeDone&&b.U.ExchangeDone&&b.U.Years>17.20&&b.U.Years<17.24,"resume escape watch");
+                Equal(a,b,path);
+                b.RestartLive();int seed=b.U.Seed;
+                Check(seed>=Universe.FirstRandom,"random successor");b.U.Advance(.1);
+                Checkpoint.Save(b,path);Check(Checkpoint.Load(a,path)&&a.U.Seed==seed&&a.U.LaunchState.SequenceEqual(b.U.LaunchState),"random initial conditions restored");
+                a.U.Advance(.08);b.U.Advance(.08);Equal(a,b,path);
             }
             var book=new Chronicle();
             book.Finish(8,1,182.625,"hot",20,true);book.Finish(7,1,365.25,"cold",91.3125);

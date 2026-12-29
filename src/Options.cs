@@ -118,6 +118,7 @@ namespace Trisolar
         public int RenderEdge;
         public int EvolutionMode;
         public bool TrackDistant=true,FitBodies=true;
+        public bool RandomExchange=true,RestartRunaway=true;
         public bool RestartPlanet=true,RestartBreakup=true,RestartDrift,RestartSameHost;
         public int DriftYears=5,SameHostYears=10;
         public bool Cage,Manual,Minimal=true,English,Custom,Quick,NoAudit,HideLoading=true;

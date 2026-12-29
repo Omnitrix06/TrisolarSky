@@ -2,11 +2,19 @@ using System;
 
 namespace Trisolar {
     sealed partial class Universe {
-        // Only initial conditions are chosen offline. There is no end time.
-        // Flight.Step and Orbit still determine every position and host.
+        // Keep the old sequences for existing saves and optional fixed examples.
         static readonly int[] exchangeSeeds={23160,4921,1691,14026,917,17478,19685,21854};
         internal static int ExchangeCount {get{return exchangeSeeds.Length;}}
-        internal static int NextExchange(int seed){return seed%ExchangeCount+1;}
+        internal static int NextExchange(int seed){return seed>ExchangeCount?1:seed%ExchangeCount+1;}
+        internal const int FirstRandom=10000;
+        internal static int FreshExchange(int previous){
+            int n;
+            do{n=FirstRandom+(int)((uint)Guid.NewGuid().GetHashCode()%(int.MaxValue-FirstRandom));}while(n==previous);
+            return n;
+        }
+        internal double[] LaunchState;
+        readonly PlanetEscape runaway=new PlanetEscape();
+        bool watchRunaway;
         internal bool Exchange {get{return Mode==4&&!Custom;}}
         internal bool ExchangeDone;
         int lastChange,freeSteps;
@@ -32,6 +40,8 @@ namespace Trisolar {
         internal bool HandingOver {get{return Exchange&&freeSteps*Dt*Flight.YEAR<.6;}}
         void ConfigureExchange(Options o){
             if(!Exchange)return;
+            watchRunaway=o.RestartRunaway&&o.EvolutionMode==Evolution.Novel;
+            if(!watchRunaway)runaway.Reset();
             driftLimit=o.RestartDrift?(int)Math.Ceiling(o.DriftYears/(Dt*Flight.YEAR)):0;
             hostLimit=o.RestartSameHost?(int)Math.Ceiling(o.SameHostYears/(Dt*Flight.YEAR)):0;
             // 3.0.15 also set this flag at the end of a verified segment.
@@ -39,10 +49,12 @@ namespace Trisolar {
             ExchangeDone=LimitReached();
         }
         bool LimitReached(){
+            if(runaway.confirmed)return true;
             return Host<0?driftLimit>0&&freeSteps>=driftLimit:
                 hostLimit>0&&(uint)(steps-lastChange)>=hostLimit;
         }
         internal string ExchangeReason(bool en){
+            if(runaway.confirmed)return en?"Planet escaped":"行星持续逃逸";
             return Host<0?(en?"Prolonged drift":"持续未被捕获"):(en?"Same host limit":"持续环绕同一主星");
         }
         void CheckExchange(){
@@ -51,6 +63,10 @@ namespace Trisolar {
             }else{
                 if(freeSteps>0)lastChange=steps;
                 freeSteps=0;
+            }
+            if(watchRunaway){
+                if(Host>=0){if(runaway.since>=0)runaway.Reset();}
+                else if((steps&15)==0)runaway.Observe(F);
             }
             if(!LimitReached())return;
             ExchangeDone=true;

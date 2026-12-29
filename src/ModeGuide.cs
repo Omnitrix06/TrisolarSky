@@ -11,14 +11,14 @@ namespace Trisolar {
                 "Figure eight|Three equal stars follow an approximate figure eight. The planet starts outside the pattern and can disturb it.",
                 "Chaotic|Three stars pull on one another. The planet can change hosts, drift away or be captured again.",
                 "Eras|Seven sets of starting conditions run in sequence, including close passes and tidal disruption. Each evolves live.",
-                "Exchange|Eight live systems with three equal stars. Continuous evolution by default. Optional timers limit drift or a stay with one star. Custom starts have no timers."
+                "Exchange|Random positions and velocities by default. A host change is possible, never guaranteed. Novel mode can restart after sustained planetary escape."
             }:new[]{
                 "轨道模式|决定星系从什么样的轨道开始",
                 "双星伴行|两颗恒星互绕，行星起初绕第三颗恒星运行。适合观察行星长期围绕同一颗太阳时，温度和纪元怎样变化。",
                 "八字轨道|三颗等质量恒星沿近似八字形的路径追逐。行星从外围出发，它的引力也会扰动这条轨道。",
                 "混沌三体|三颗恒星相互扰动。行星可能在恒星之间转移、远离星系，或被另一颗恒星重新捕获。",
                 "纪元变迁|按顺序使用 7 组初始条件，每组都实时演算。更容易看到红矮星近掠、恒星吞噬和白矮星引起的潮汐解体。",
-                "主星更替|三颗等质量恒星先后捕获行星，允许短暂交接。8 组初值只决定起点，默认不限时。可选漂移或同一主星的重启年限。自定义初值不受计时限制。"
+                "主星更替|默认随机生成位置和速度，可能换主或逃逸。小说模式确认行星持续逃逸后换组。可在「自动重启条件」中切回原 8 组。"
             };
             if(page==1)return en?new[]{
                 "Camera|Changes the view only. The orbit and save stay the same.",

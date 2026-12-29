@@ -10,7 +10,8 @@ namespace Trisolar {
     // Only called on startup and shutdown. Fixed layout and fixed-size buffers.
     // Never construct types or allocate arrays based on names or shapes in the file.
     sealed class Checkpoint {
-        const int Version=4,Limit=524288;
+        const int Version=5,Limit=524288;
+        internal bool HasExchangeLaunch {get;private set;}
         internal bool HasActivity {get;private set;}
         internal bool OldClimate {get;private set;}
         readonly BinaryWriter writer;
@@ -71,7 +72,7 @@ namespace Trisolar {
             double years=current.Years;
             Take(ref version);Take(ref years);Take(ref number);
             Require(version>=1&&version<=Version);
-            OldClimate=version<3;HasActivity=version>=4;
+            OldClimate=version<3;HasActivity=version>=4;HasExchangeLaunch=version>=5;
             // 3.0.6 had no system counter. Seeds can repeat, so start at one for those saves.
             int system=Loading?1:current.Counts.SystemNumber;
             if(version>=2)Take(ref system);
@@ -171,7 +172,15 @@ namespace Trisolar {
         internal void Transfer(Checkpoint s){
             s.Take(ref Seed); s.Take(ref Mode); s.Take(ref Civilization); s.Take(ref steps);
             if(Mode==4){
-                Checkpoint.Require(Seed>=1&&Seed<=ExchangeCount);
+                bool random=s.HasExchangeLaunch&&Seed>=FirstRandom&&Seed<int.MaxValue;
+                Checkpoint.Require(random||Seed>=1&&Seed<=ExchangeCount);
+                if(s.HasExchangeLaunch){
+                    s.Take(ref runaway.since);s.Take(ref runaway.start);s.Take(ref runaway.confirmed);
+                    if(random){
+                        if(s.Loading)LaunchState=new double[24];
+                        for(int i=0;i<24;i++)s.Take(ref LaunchState[i]);
+                    }
+                }
                 s.Take(ref lastChange);s.Take(ref freeSteps);s.Take(ref ExchangeDone);
             }
             s.Take(ref Head); s.Take(ref Count); s.Take(ref left); s.Take(ref passLeft);

@@ -322,7 +322,11 @@ public final class Control extends Activity {
         box.addView(label(en?"Off holds the last frame until tapped.":"关闭后停在终局，点击提示再重启。",12,MUTE));
         Switch death=rule(box,en?"Civilization lost":"文明毁灭",!world.on("keepAfterDeath"));
         Switch breakup=rule(box,en?"Triple disrupted in Novel mode":"三星瓦解 · 小说模式",world.on("restartBreakup"));
-        box.addView(label(en?"Host exchange presets only":"以下两项只对「主星更替」预设生效",14,CYAN));
+        box.addView(label(en?"Host exchange only, excluding custom starts":"仅限「主星更替」，不含自定义初值",14,CYAN));
+        Switch random=rule(box,en?"Random starting positions and velocities":"新星系随机初值",world.on("randomExchange"));
+        box.addView(label(en?"No screening for host changes. Off uses the 8 examples.":"每轮随机生成位置和速度，不筛选是否换主。关闭后使用原 8 组。",12,MUTE));
+        Switch runaway=rule(box,en?"Planet escape in Novel mode":"行星持续逃逸 · 小说模式",world.on("restartRunaway"));
+        box.addView(label(en?"Far from all stars with excess speed for 3 years.":"远离全部恒星且以超出逃逸门槛的速度持续向外至少 3 年。",12,MUTE));
         Switch drift=rule(box,en?"No confirmed host":"连续未被主星捕获",get("restartDrift",0)==1);
         EditText driftTime=ruleYears(box,drift,get("driftYears",5),en);
         Switch stay=rule(box,en?"Same host continuously":"持续环绕同一主星",get("restartSameHost",0)==1);
@@ -340,6 +344,7 @@ public final class Control extends Activity {
             }
             SharedPreferences.Editor e=prefs.edit().putInt("restartPlanet",planet.isChecked()?1:0)
                 .putInt("keepAfterDeath",death.isChecked()?0:1).putInt("restartBreakup",breakup.isChecked()?1:0)
+                .putInt("randomExchange",random.isChecked()?1:0).putInt("restartRunaway",runaway.isChecked()?1:0)
                 .putInt("restartDrift",drift.isChecked()?1:0).putInt("restartSameHost",stay.isChecked()?1:0);
             if(drift.isChecked())e.putInt("driftYears",Integer.parseInt(driftTime.getText().toString()));
             if(stay.isChecked())e.putInt("sameHostYears",Integer.parseInt(stayTime.getText().toString()));

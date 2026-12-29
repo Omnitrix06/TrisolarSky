@@ -122,7 +122,7 @@ public final class SkyService extends WallpaperService {
         @Override public void onSurfaceDestroyed(SurfaceHolder h){ready=false;update();super.onSurfaceDestroyed(h);}
         @Override public void onDestroy(){
             disposed=true;engines.remove(this);handler.removeCallbacksAndMessages(null);
-            if(world!=null&&world.owner&&World.stats==world.now.counts){World.stats=null;World.history=null;World.waiting=false;}
+            if(world!=null&&world.owner&&World.stats==world.now.counts){World.stats=null;World.history=null;World.waiting=false;World.liveExchangeSeed=0;}
             release();world=null;unregisterReceiver(screen);
             prefs.unregisterOnSharedPreferenceChangeListener(this);super.onDestroy();
         }

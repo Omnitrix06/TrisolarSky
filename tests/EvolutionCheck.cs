@@ -12,8 +12,47 @@ class EvolutionCheck {
     static Universe Start(int id,int policy){
         return new Universe(2,id,0,1,Setup(id,policy));
     }
+    static void RandomExchangeCheck(){
+        var o=Setup(1);o.Mode=4;
+        Check(o.RandomExchange&&o.RestartRunaway&&!o.RestartDrift,"new exchange defaults");
+        using(var sc=new Scene(800,450,o)){
+            for(int run=0;run<64;run++){
+                var u=sc.U;
+                Check(u.Seed>=Universe.FirstRandom&&u.Seed==o.Seed&&u.LaunchState.Length==24,"random system");
+                Check(u.Years==0&&u.Transfers==0&&u.Counts.SystemNumber==1,"no pre-roll");
+                var copy=new Universe(4,u.Seed,0,1,o);
+                Check(copy.LaunchState.SequenceEqual(u.LaunchState),"repeatable random start");
+                for(int i=0;i<4;i++)for(int j=i+1;j<4;j++)
+                    Check((u.P[i]-u.P[j]).Length>u.F.Radius[i]+u.F.Radius[j],"overlap");
+                sc.NewSystem();
+                Check(sc.U.Seed!=u.Seed&&!sc.U.LaunchState.SequenceEqual(u.LaunchState),"fresh system");
+            }
+            var reference=new Universe(4,42204212,0,1,o);
+            Check(Math.Abs(reference.F.P[0]+.49906590478667195)<1e-12&&Math.Abs(reference.F.V[9]+1.9939548847104043)<1e-12,"portable random seed");
+            o.Custom=true;o.Elements=Elements.Format(reference.F);sc.NewSystem();
+            Check(sc.U.Custom&&!sc.U.Exchange&&sc.U.LaunchState==null,"manual positions take priority");
+            o.Custom=false;o.RandomExchange=false;o.Seed=1;sc.NewSystem();
+            sc.U.Advance(35/Flight.YEAR);
+            Check(!sc.U.Ended(o)&&sc.U.Host<0&&sc.U.Range.Min()*Flight.AU>45,"distant but bound");
+            o.Seed=8;sc.NewSystem();o.RandomExchange=true;o.Manual=true;sc.ConfigureEvolution();
+            var old=sc.U;old.Advance(20/Flight.YEAR);
+            Check(old.Seed==8&&old.Years>17.20&&old.Years<17.24&&sc.Waiting&&old.EndReason(false)=="行星持续逃逸","escaping planet");
+            long deaths=old.Counts.Current[EventCounts.DEATH];
+            sc.RestartLive();
+            Check(sc.U.Seed>=Universe.FirstRandom&&sc.U.Counts.SystemNumber==2&&sc.U.PreviousEnd.Contains("行星持续逃逸")&&sc.U.Counts.Total[EventCounts.DEATH]==deaths,"escape notification without extra deaths");
+            o.RandomExchange=false;o.Seed=8;o.Manual=false;o.RestartRunaway=false;sc.NewSystem();
+            sc.U.Advance(25/Flight.YEAR);Check(!sc.U.Ended(o),"escape option disabled");
+            o.RestartRunaway=true;o.EvolutionMode=Evolution.Natural;sc.ConfigureEvolution();
+            sc.U.Advance(10/Flight.YEAR);Check(!sc.U.Ended(o),"natural evolution");
+            o.EvolutionMode=Evolution.Novel;sc.ConfigureEvolution();
+            sc.U.Advance(2.7/Flight.YEAR);Check(!sc.U.Ended(o),"must wait three years");
+            for(int i=0;i<3;i++)sc.U.F.V[9+i]*=-1;
+            sc.U.Advance(1/Flight.YEAR);Check(!sc.U.Ended(o),"turnaround cancels escape");
+        }
+    }
     static void ExchangeCheck(){
-        var opt=Setup(1);opt.Mode=4;opt.MassModel=2;
+        RandomExchangeCheck();
+        var opt=Setup(1);opt.Mode=4;opt.MassModel=2;opt.RandomExchange=false;
         int[] oldStops={4201,18301,7901,14801,5001,10201,11301,9801};
         Check(!opt.RestartDrift&&!opt.RestartSameHost&&opt.RestartBreakup&&opt.RestartPlanet,"restart defaults");
         using(var sc=new Scene(800,450,opt)){
@@ -59,7 +98,7 @@ class EvolutionCheck {
             Check(sc.U.NoticeSeconds==2.6&&sc.U.Years>0,"unseen restart notice");
             sc.Advance(2.7,false);
             Check(sc.U.NoticeSeconds<=0,"notice expires when visible");
-            opt.RestartSameHost=false;opt.Seed=7;opt.RestartBreakup=false;sc.NewSystem();
+            opt.RestartSameHost=false;opt.Seed=7;opt.RestartBreakup=false;opt.RestartRunaway=false;sc.NewSystem();
             sc.U.Advance(27/Flight.YEAR);
             Check(sc.U.F.Path.Ejected>=0&&!sc.U.Ended(opt),"optional breakup");
             opt.RestartBreakup=true;sc.ConfigureEvolution();

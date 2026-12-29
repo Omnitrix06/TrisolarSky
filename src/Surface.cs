@@ -299,6 +299,9 @@ namespace Trisolar
                     case 6:m.Result=new IntPtr(Sleeping?1:0);break;
                     case 7:m.Result=new IntPtr(World==null?0:(long)(World.U.Time*1000000));break;
                     case 8:m.Result=new IntPtr(HasGL?1:0);break;
+                    // Read-only live identifiers let the meter distinguish a rollover from a stalled clock.
+                    case 9:m.Result=new IntPtr(World==null?0:World.Live.Counts.SystemNumber);break;
+                    case 10:m.Result=new IntPtr(World==null?0:World.Live.Seed);break;
                 }
                 return;
             }

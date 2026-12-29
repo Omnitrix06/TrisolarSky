@@ -148,6 +148,12 @@ sealed partial class Wallpaper {
         }
         string DefaultRows(){
             var u=app.surface.World.Live;
+            if(u.LaunchState!=null){
+                var original=new Flight();
+                Array.Copy(u.LaunchState,original.P,12);Array.Copy(u.LaunchState,12,original.V,0,12);
+                original.M[0]=original.M[1]=original.M[2]=1;original.M[3]=Flight.EARTH;
+                return Elements.Format(original);
+            }
             return Elements.Format(new Universe(u.Mode,u.Seed,0,1,new Options{Mode=opt.Mode,MassModel=mass.SelectedIndex}).F);
         }
         void RefreshValues(){

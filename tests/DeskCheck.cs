@@ -62,6 +62,10 @@ namespace Trisolar
                     rules.DrawToBitmap(ui,new Rectangle(Point.Empty,rules.Size));
                     ui.Save("work/restart-rules.png",ImageFormat.Png);
                 }
+                var random=Find<CheckBox>(rules,"新星系随机初值");
+                var runaway=Find<CheckBox>(rules,"行星持续逃逸 · 小说模式");
+                Verify(random.Checked&&runaway.Checked,"random and escape defaults");
+                random.Checked=runaway.Checked=false;
                 var drift=Find<CheckBox>(rules,"连续未被主星捕获");
                 var limit=Find<NumericUpDown>(rules,"连续未被主星捕获年限");
                 Verify(!drift.Checked&&!limit.Enabled&&limit.Value==5,"default rule");
@@ -69,6 +73,8 @@ namespace Trisolar
                 Verify(limit.Enabled&&!o.RestartDrift,"draft isolation");
                 Find<Button>(rules,"应用设置").PerformClick();
                 Verify(o.RestartDrift&&o.DriftYears==7&&sim==scene.U&&sim.Time==t,"rule apply without reset");
+                Verify(!o.RandomExchange&&!o.RestartRunaway,"switches saved");
+                o.RandomExchange=o.RestartRunaway=true;
                 o.RestartDrift=false;o.DriftYears=5;scene.ConfigureEvolution();
             }
             var resume=Find<CheckBox>(desk,"下次启动续演");

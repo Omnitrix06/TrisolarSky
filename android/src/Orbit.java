@@ -89,10 +89,20 @@ final class Orbit {
     }
     static int index(int[] a,int n){for(int i=0;i<a.length;i++)if(a[i]==n)return i;return -1;}
     boolean exchange(){return mode==4&&!custom;}
-    boolean exchangeDone,restartBreakup=true;
+    boolean exchangeDone,restartBreakup=true,watchRunaway;
+    final PlanetEscape runaway=new PlanetEscape();
+    static final int FIRST_RANDOM=10000;
+    private static final java.util.Random source=new java.util.Random();
+    static int freshExchange(int previous){
+        int seed;
+        do{seed=FIRST_RANDOM+source.nextInt(Integer.MAX_VALUE-FIRST_RANDOM);}while(seed==previous);
+        return seed;
+    }
     int lastChange,freeSteps,driftLimit,hostLimit;
     boolean handingOver(){return exchange()&&freeSteps*DT*Flight.YEAR<.6;}
-    void configureRules(boolean breakup,int driftYears,int hostYears){
+    void configureRules(boolean breakup,int driftYears,int hostYears,boolean restartRunaway){
+        watchRunaway=restartRunaway&&f.Path.Policy==Evolution.Novel&&exchange();
+        if(!watchRunaway)runaway.Reset();
         restartBreakup=breakup;
         if(f.Path.Ejected>=0&&!f.Collision&&!broken&&!f.Escaped)
             gone=breakup&&f.Path.Policy==Evolution.Novel;
@@ -102,6 +112,7 @@ final class Orbit {
         exchangeDone=limitReached();
     }
     boolean limitReached(){
+        if(runaway.confirmed)return true;
         return host<0?driftLimit>0&&freeSteps>=driftLimit:
             hostLimit>0&&Integer.compareUnsigned(steps-lastChange,hostLimit)>=0;
     }
@@ -110,6 +121,7 @@ final class Orbit {
         if(f.Collision)return en?"Stellar collision":"恒星相撞";
         if(f.Escaped)return en?"Observation boundary":"越过观测边界";
         if(gone&&f.Path.Ejected>=0)return en?"Triple disrupted":"三星瓦解";
+        if(exchangeDone&&runaway.confirmed)return en?"Planet escaped":"行星持续逃逸";
         if(exchangeDone)return host<0?(en?"Prolonged drift":"持续未被捕获"):(en?"Same host limit":"持续环绕同一主星");
         return en?"Civilization lost":"文明毁灭";
     }
@@ -120,11 +132,15 @@ final class Orbit {
             if(freeSteps>0)lastChange=steps;
             freeSteps=0;
         }
+        if(watchRunaway){
+            if(host>=0){if(runaway.since>=0)runaway.Reset();}
+            else if((steps&15)==0)runaway.Observe(f);
+        }
         if(!limitReached())return;
         exchangeDone=true;
         note("主星更替 · "+endReason(false));
     }
-    int next(){return mode==4?seed%Seeds.EXCHANGE_COUNT+1:mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
+    int next(){return mode==4?(seed>Seeds.EXCHANGE_COUNT?1:seed%Seeds.EXCHANGE_COUNT+1):mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
     Orbit(InputStream input,int mode,int seed,double start) throws IOException {
         this(input,mode,seed,start,1);
     }
@@ -137,16 +153,21 @@ final class Orbit {
     Orbit(InputStream input,int mode,int seed,double start,int first,String initial,double[] light,int model) throws IOException {
         serial=first;
         this.mode=mode;this.seed=seed;
-        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>4||mode==4&&seed>Seeds.EXCHANGE_COUNT)throw new IOException("seed");
-        byte[] row=new byte[224];
         try(DataInputStream in=new DataInputStream(input)){
-            int bank=mode==4?7:model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
-            int offset=(bank*Seeds.ALL.length+i)*row.length;
-            while(offset>0){int skipped=in.skipBytes(offset);if(skipped<=0){in.readByte();skipped=1;}offset-=skipped;}
-            in.readFully(row);
+            if(mode==4&&seed>=FIRST_RANDOM&&seed<Integer.MAX_VALUE){
+                new PlanetEscape.Launch(seed).Fill(f);
+            }else{
+                int i=index(Seeds.ALL,seed);
+                if(i<0||mode<0||mode>4||mode==4&&(seed<1||seed>Seeds.EXCHANGE_COUNT))throw new IOException("seed");
+                byte[] row=new byte[224];
+                int bank=mode==4?7:model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
+                int offset=(bank*Seeds.ALL.length+i)*row.length;
+                while(offset>0){int skipped=in.skipBytes(offset);if(skipped<=0){in.readByte();skipped=1;}offset-=skipped;}
+                in.readFully(row);
+                ByteBuffer b=ByteBuffer.wrap(row).order(ByteOrder.LITTLE_ENDIAN);
+                for(double[] a:new double[][]{p,v,m})for(i=0;i<a.length;i++)a[i]=b.getDouble();
+            }
         }
-        ByteBuffer b=ByteBuffer.wrap(row).order(ByteOrder.LITTLE_ENDIAN);
-        for(double[] a:new double[][]{p,v,m})for(i=0;i<a.length;i++)a[i]=b.getDouble();
         if(light!=null)System.arraycopy(light,0,f.Lum,0,3);
         custom=parse(initial,f);
         if(!custom&&mode>=2&&seed>=9001&&seed<=9005)f.Preset(seed);else f.Init();
