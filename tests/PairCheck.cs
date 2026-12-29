@@ -38,6 +38,44 @@ class PairCheck {
         Check(!t.Find(4,640,360,56,76,950),"outside viewport");
         x[1]=250;Check(t.Find(4,640,360,112,152,1000),"high DPI");
     }
+    static void RelativeView(){
+        var t=new PairTracker();var f=new Flight();
+        f.Preset(9005);
+        for(int a=0;a<3;a++)for(int b=a+1;b<4;b++)for(int weights=0;weights<2;weights++){
+            t.Clear();
+            var g=t.First;
+            g.Mask=(1<<a)|(1<<b);g.A=a;g.B=b;
+            f.M[a]=1;f.M[b]=weights==0?1:2;
+            int anchor=b==3||weights==0?a:b,other=a+b-anchor;
+            int p=3*anchor,q=3*other;
+            for(int j=0;j<3;j++)f.P[p+j]=f.P[q+j]=0;
+            f.P[q]=.1;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            double k=g.Scale,x=t.X[other];
+            Check(g.Center==anchor&&g.Leading()==anchor&&g.Following()==other,"star priority and mass tie");
+            f.P[p]=40;f.P[q]=40.1;f.P[p+1]=f.P[q+1]=-60;f.P[p+2]=f.P[q+2]=85;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            Check(t.X[anchor]==116&&t.Y[anchor]==97&&Math.Abs(t.X[other]-x)<1e-9,"common translation");
+            f.P[q]=40.08;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            Check(g.Scale==k&&Math.Abs(t.X[other]-116-.08*k)<1e-9,"free radial motion");
+            double prev=0;
+            for(int n=1;n<=100;n++){
+                f.P[q]=40+n*.005;
+                t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+                Check(t.X[other]>prev&&t.X[other]+t.R[other]<=210.00001,"radial movement at zoom limits");
+                prev=t.X[other];
+            }
+            for(int n=0;n<360;n++){
+                double c=Math.Cos(n*Math.PI/180),s=Math.Sin(n*Math.PI/180);
+                t.Project(g,f,c,-s,0,s,c,0,0,0,1,1);
+                Check(t.X[anchor]==116&&t.Y[anchor]==97,"moving origin");
+                Check(Math.Abs(t.X[other]-116-c*.5*g.Scale)<1e-8&&Math.Abs(t.Y[other]-97-s*.5*g.Scale)<1e-8,"relative axis");
+                Check(Math.Abs(t.Y[other]-97)+t.R[other]<52.00001,"outside panel");
+            }
+        }
+        Console.WriteLine("PASS six pairs, 4320 camera angles, shared translation, radial motion and fixed star centers");
+    }
     static void Geometry(){
         var t=new PairTracker();var g=t.First;
         var f=new Flight();f.Preset(9005);g.Mask=9;g.A=0;g.B=3;
@@ -77,7 +115,7 @@ class PairCheck {
     [STAThread]static void Main(){try{Execute();}catch(Exception e){Console.WriteLine(e.Message+" "+e.StackTrace);Environment.ExitCode=1;}}
     static void Execute(){
         Surface.SetProcessDPIAware();
-        Selection();Geometry();
+        Selection();Geometry();RelativeView();
         var o=new Options{Mode=2,MassModel=1,Minimal=false,View=AutoFrame.CenteredZoom,Halos=false,Seed=1};
         o.NormalizeDisplay(false);o.InitTails();o.SetAllLengths(0);
         var t=new DateTime(2026,12,27,21,36,0);
@@ -87,6 +125,8 @@ class PairCheck {
             s.Frame(t);
             Check(pair.Mask==9&&sc.Tracking.Second.Mask==6,"two simultaneous real encounters");
             var close=sc.Tracking.Second;
+            Check(pair.Center==0&&close.Center==1&&sc.Tracking.X[0]==116&&sc.Tracking.Y[0]==97&&
+                sc.Tracking.X[1]==116&&sc.Tracking.Y[1]==97,"two independent origins");
             Check(sc.Tracking.Pin[1]&&sc.Tracking.Pin[2],"star callouts");
             Console.WriteLine("Seed 1, year {0:F4}, distance {1:F6} AU = {2:F3} stellar diameters, disk width {3:F3}px, projected separation {4:F3}px",
                 u.Years,close.Distance*Flight.AU,close.Distance/(2*u.F.Radius[1]),sc.Tracking.R[1]*2,
@@ -129,7 +169,7 @@ class PairCheck {
             o.Planet=false;s.Frame(t.AddSeconds(3));Check(pair.B!=3,"planet hidden");
             o.Planet=true;o.Seed=3;sc.NewSystem();sc.U.Advance(2.64/Flight.YEAR);
             using(var img=s.Capture(t.AddSeconds(4)))img.Save("work/triple.png");
-            Check(pair.Mask==11&&pair.Count==3&&sc.Tracking.Second.Mask==0,"three in one field");
+            Check(pair.Mask==11&&pair.Count==3&&pair.Center==-1&&sc.Tracking.Second.Mask==0,"three in one field");
             o.Seed=9;sc.NewSystem();sc.U.Advance(9/Flight.YEAR);
             using(var img=s.Capture(t.AddSeconds(5)))img.Save("work/contact.png");
             Check(sc.U.F.Collision&&pair.Status==4&&!sc.Tracking.Pin[pair.A]&&!sc.Tracking.Pin[pair.B],"actual stellar collision");

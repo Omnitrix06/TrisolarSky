@@ -6,7 +6,7 @@ class CoreCheck {
     static Orbit make(int mode,int seed,double time)throws Exception{return new Orbit(new FileInputStream(file),mode,seed,time);}
     static void verify(boolean b,String s){if(!b)throw new AssertionError(s);}
     static void pairs(){
-        Geometry();
+        Geometry();RelativeView();
         PairTracker t=new PairTracker();double[] x=t.ScreenX,y=t.ScreenY;
         for(int i=0;i<4;i++){x[i]=200+i*100;y[i]=200;}
         for(int i=0;i<3;i++)for(int j=i+1;j<4;j++){
@@ -29,6 +29,44 @@ class CoreCheck {
         x[0]=-1;x[3]=1000;x[1]=150;
         verify(!t.Find(4,640,360,56,76,950),"outside viewport");
         x[1]=250;verify(t.Find(4,640,360,112,152,1000),"high DPI");
+    }
+    static void RelativeView(){
+        PairTracker t=new PairTracker();Flight f=new Flight();
+        f.Preset(9005);
+        for(int a=0;a<3;a++)for(int b=a+1;b<4;b++)for(int weights=0;weights<2;weights++){
+            t.Clear();
+            PairTracker.Group g=t.First;
+            g.Mask=(1<<a)|(1<<b);g.A=a;g.B=b;
+            f.M[a]=1;f.M[b]=weights==0?1:2;
+            int anchor=b==3||weights==0?a:b,other=a+b-anchor;
+            int p=3*anchor,q=3*other;
+            for(int j=0;j<3;j++)f.P[p+j]=f.P[q+j]=0;
+            f.P[q]=.1;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            double k=g.Scale,x=t.X[other];
+            verify(g.Center==anchor&&g.Leading()==anchor&&g.Following()==other,"star priority and mass tie");
+            f.P[p]=40;f.P[q]=40.1;f.P[p+1]=f.P[q+1]=-60;f.P[p+2]=f.P[q+2]=85;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            verify(t.X[anchor]==116&&t.Y[anchor]==97&&Math.abs(t.X[other]-x)<1e-9,"common translation");
+            f.P[q]=40.08;
+            t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+            verify(g.Scale==k&&Math.abs(t.X[other]-116-.08*k)<1e-9,"free radial motion");
+            double prev=0;
+            for(int n=1;n<=100;n++){
+                f.P[q]=40+n*.005;
+                t.Project(g,f,1,0,0,0,1,0,0,0,1,1);
+                verify(t.X[other]>prev&&t.X[other]+t.R[other]<=210.00001,"radial movement at zoom limits");
+                prev=t.X[other];
+            }
+            for(int n=0;n<360;n++){
+                double c=Math.cos(n*Math.PI/180),s=Math.sin(n*Math.PI/180);
+                t.Project(g,f,c,-s,0,s,c,0,0,0,1,1);
+                verify(t.X[anchor]==116&&t.Y[anchor]==97,"moving origin");
+                verify(Math.abs(t.X[other]-116-c*.5*g.Scale)<1e-8&&Math.abs(t.Y[other]-97-s*.5*g.Scale)<1e-8,"relative axis");
+                verify(Math.abs(t.Y[other]-97)+t.R[other]<52.00001,"outside panel");
+            }
+        }
+        System.out.println("PASS six pairs, 4320 camera angles, shared translation, radial motion and fixed star centers");
     }
     static void Geometry(){
         PairTracker t=new PairTracker();PairTracker.Group g=t.First;

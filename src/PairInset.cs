@@ -61,7 +61,7 @@ namespace Trisolar {
         void Caption(Window panel,PairTracker.Group g,long ms){
             bool km=g.Distance*Flight.AU<.01;
             long value=(long)Math.Round(g.Distance*(km?Flight.KM:Flight.AU*1000));
-            int key=(pairEnglish?256:0)+g.Status*16+4*g.A+g.B;
+            int key=(pairEnglish?256:0)+g.Status*16+4*g.Leading()+g.Following();
             if(panel.Key==key&&km==panel.Km&&(value==panel.Reading||(ms>=panel.ReadAt&&ms-panel.ReadAt<100)))return;
             panel.Key=key;panel.Reading=value;panel.ReadAt=ms;panel.Km=km;
             if(panel.Caption==null)panel.Caption=new Layer(224,28,scale);
@@ -69,7 +69,7 @@ namespace Trisolar {
         }
         void PaintCaption(Window panel,PairTracker.Group g){
             panel.Caption.Redraw(canvas=>{
-                string who=Body(g.A,pairEnglish)+" · "+Body(g.B,pairEnglish);
+                string who=Body(g.Leading(),pairEnglish)+" · "+Body(g.Following(),pairEnglish);
                 string hint=(pairEnglish?ENPair:CNPair)[g.Status];
                 string number=panel.Km?panel.Reading.ToString("N0",CultureInfo.InvariantCulture)+" km":
                     (panel.Reading*.001).ToString("0.000",CultureInfo.InvariantCulture)+" AU";

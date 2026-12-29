@@ -4,11 +4,14 @@ namespace Trisolar {
 // All geometry inside a field uses a single orthographic scale in simulation units.
 sealed class PairTracker {
     public sealed class Group {
-        public int Mask,Count,A=-1,B=-1,Status;
+        public int Mask,Count,A=-1,B=-1,Status,Center=-1;
+        public int Leading(){return Center==B?B:A;}
+        public int Following(){return Center==B?A:B;}
         public float Opacity;
         public double Distance,Scale;
+        internal double EntryScale;
         internal long Onset;
-        public void Clear(){Mask=0;A=B=-1;Opacity=0;}
+        public void Clear(){Mask=0;A=B=Center=-1;Opacity=0;}
     }
     public readonly Group First=new Group(),Second=new Group();
     public readonly double[] X=new double[4],Y=new double[4],Z=new double[4],R=new double[4];
@@ -60,6 +63,7 @@ sealed class PairTracker {
         if(previous<0||ms-previous>180||ms<previous)g.Onset=ms-120;
         else if(g.Mask==0)g.Onset=ms;
         if(held*.64>best){g.A=a;g.B=b;}
+        if(g.Mask!=mask)g.Center=-1;
         g.Mask=mask;
         g.Opacity=(float)Math.Min(Math.Min(1,(ms-g.Onset)/120.0),(leave-Math.Sqrt(best))/(leave-enter));
     }
@@ -126,10 +130,16 @@ sealed class PairTracker {
     }
     public void Project(Group g,Flight f,double ax,double ay,double az,double bx,double by,double bz,
                         double cx,double cy,double cz,double cloud){
+        // Keep A/B in detector order for status, visibility and link hysteresis.
+        // In a two-body field subtract the primary before rotating into view.
+        int center=-1;
+        if(g.Mask==((1<<g.A)|(1<<g.B)))
+            center=g.B!=3&&f.M[g.B]>f.M[g.A]?g.B:g.A;
         double left=Double.MaxValue,right=-left,top=left,bottom=-left;
         int count=0;
         for(int i=0;i<4;i++)if((g.Mask&(1<<i))!=0){
             double u=f.P[i*3],v=f.P[i*3+1],w=f.P[i*3+2];
+            if(center>=0){u-=f.P[3*center];v-=f.P[3*center+1];w-=f.P[3*center+2];}
             X[i]=ax*u+ay*v+az*w;Y[i]=bx*u+by*v+bz*w;Z[i]=cx*u+cy*v+cz*w;
             double r=f.Radius[i]*(i==3?cloud:1);
             left=Math.Min(left,X[i]-r);right=Math.Max(right,X[i]+r);
@@ -139,10 +149,25 @@ sealed class PairTracker {
             Order[j]=i;
         }
         g.Count=count;
-        double k=g.Scale=Math.Min(144/Math.Max(1e-20,right-left),94/Math.Max(1e-20,bottom-top));
+        double x=(left+right)*.5,y=(top+bottom)*.5,k;
+        if(center>=0){
+            x=y=0;
+            // Leave room for labels and the header. Holding the scale inside this
+            // band lets a radial approach move the companion across the window.
+            double limit=Math.Min(94/Math.Max(1e-20,Math.Max(-left,right)),
+                                  52/Math.Max(1e-20,Math.Max(-top,bottom)));
+            if(g.Center!=center)g.EntryScale=.84*limit;
+            k=g.EntryScale;
+            // Ease into either limit so even a radial flyby keeps moving. Scaling
+            // directly by 1/distance would pin the companion to the same pixel.
+            double fill=k/limit;
+            if(fill>.86)k=limit*(1-.14*.14/(fill-.72));
+            else if(fill<.55)k=limit*(.35+.20*.20/(.75-fill));
+        }else k=Math.Min(144/Math.Max(1e-20,right-left),94/Math.Max(1e-20,bottom-top));
+        g.Center=center;g.Scale=k;
         for(int j=0;j<count;j++){
             int i=Order[j];
-            X[i]=116+(X[i]-(left+right)*.5)*k;Y[i]=94+(Y[i]-(top+bottom)*.5)*k;
+            X[i]=116+(X[i]-x)*k;Y[i]=(center>=0?97:94)+(Y[i]-y)*k;
             R[i]=f.Radius[i]*k;
         }
         if((g.Mask&8)!=0&&R[3]>1&&f.Cloud==null)for(int j=0;j<3;j++){

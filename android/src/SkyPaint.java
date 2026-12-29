@@ -492,9 +492,9 @@ final class SkyPaint {
     void pairCaption(PairLabel label,PairTracker.Group g,long ms){
         boolean km=g.Distance*Flight.AU<.01;
         long value=round(g.Distance*(km?Flight.KM:Flight.AU*1000));
-        int key=(en?256:0)+g.Status*16+4*g.A+g.B;
+        int key=(en?256:0)+g.Status*16+4*g.Leading()+g.Following();
         if(label.key==key&&km==label.km&&(value==label.reading||(ms>=label.readAt&&ms-label.readAt<100)))return;
-        if(label.key!=key)label.caption=name(g.A)+" · "+name(g.B)+"  "+(en?EN_PAIR:CN_PAIR)[g.Status];
+        if(label.key!=key)label.caption=name(g.Leading())+" · "+name(g.Following())+"  "+(en?EN_PAIR:CN_PAIR)[g.Status];
         label.key=key;label.km=km;label.readAt=ms;label.reading=value;
         long part=value%1000;
         label.distance=km?value+" km":value/1000+"."+(part<10?"00":part<100?"0":"")+part+" AU";
