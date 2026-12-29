@@ -11,14 +11,14 @@ namespace Trisolar {
                 "Figure eight|Three equal stars follow an approximate figure eight. The planet starts outside the pattern and can disturb it.",
                 "Chaotic|Three stars pull on one another. The planet can change hosts, drift away or be captured again.",
                 "Eras|Seven sets of starting conditions run in sequence, including close passes and tidal disruption. Each evolves live.",
-                "Exchange|Eight live systems with three equal stars. Short handovers are allowed. Each verified interval ends before a long drift or stay. Custom starts are excluded."
+                "Exchange|Eight live systems with three equal stars. Continuous evolution by default. Optional timers limit drift or a stay with one star. Custom starts have no timers."
             }:new[]{
                 "轨道模式|决定星系从什么样的轨道开始",
                 "双星伴行|两颗恒星互绕，行星起初绕第三颗恒星运行。适合观察行星长期围绕同一颗太阳时，温度和纪元怎样变化。",
                 "八字轨道|三颗等质量恒星沿近似八字形的路径追逐。行星从外围出发，它的引力也会扰动这条轨道。",
                 "混沌三体|三颗恒星相互扰动。行星可能在恒星之间转移、远离星系，或被另一颗恒星重新捕获。",
                 "纪元变迁|按顺序使用 7 组初始条件，每组都实时演算。更容易看到红矮星近掠、恒星吞噬和白矮星引起的潮汐解体。",
-                "主星更替|三颗等质量恒星先后捕获行星，允许短暂交接。按顺序实时演算 8 组初值，在长时间漂移或久不换主前换组。自定义初值不受此限制。"
+                "主星更替|三颗等质量恒星先后捕获行星，允许短暂交接。8 组初值只决定起点，默认不限时。可选漂移或同一主星的重启年限。自定义初值不受计时限制。"
             };
             if(page==1)return en?new[]{
                 "Camera|Changes the view only. The orbit and save stay the same.",
@@ -38,13 +38,13 @@ namespace Trisolar {
                 "Novel|Distant stars may return. A bound pair and a third star escaping for at least two years with 20% more separation can end the system.",
                 "Natural|Continue after stellar escape. You may see a binary, an escaping star or a wandering planet for a long time.",
                 "Loop|Any body crossing the observation radius ends the system. The optional cage reflects bodies at the boundary instead.",
-                "All three|Collision or planet loss ends the system. Dormancy protects life. After a fire, recovery needs a warm era and at least 0.60 years."
+                "All three|Stellar collisions end the run. Planet loss can hold the last frame. Civilization loss allows recovery by default. See restart rules."
             }:new[]{
                 "星系演化|决定什么时候结束当前星系",
-                "小说模式|越过观测半径后继续追踪。若两星仍互相束缚，第三颗达到逃逸条件至少 2 个模拟年，且距离再增至少 20%，判定三星瓦解，结束本轮。",
+                "小说模式|越过观测半径后继续追踪。若两星仍互相束缚，第三颗达到逃逸条件至少 2 个模拟年，且距离再增至少 20%，判定三星瓦解，默认换组，可关闭。",
                 "自然演化|恒星逃逸后也继续计算。你可能长期看到双星和远去的第三颗恒星，也可能看到行星流浪或重新被捕获。",
                 "循环观赏|任何天体越过观测半径就结束本轮，默认半径为 10.75 AU。仅此模式可打开引力牢笼，让天体在边界人为反弹。",
-                "共同规则|恒星相撞或行星毁灭即结束。脱水可长期避险。干仓焚毁后，继续演化且环境适宜时最快约 0.60 年重生，关闭则结束。"
+                "共同规则|恒星相撞结束本轮。行星毁灭可选自动重启或等待点击。文明毁灭后默认继续，条件合适仍可重生。重启条件可单独设置。"
             };
         }
     }

@@ -139,7 +139,7 @@ sealed partial class Wallpaper {
                 MessageBox.Show(this,L("初值格式有误，请检查每行的七个数或先载入初值。","Check all 28 values or load the base seed first."));return;
             }
             var setup=new Options{Mode=opt.Mode,English=opt.English,EvolutionMode=opt.EvolutionMode,
-                EscapeAU=(double)range.Value,Cage=cage.Checked,ContinueAfterDeath=opt.ContinueAfterDeath,
+                EscapeAU=(double)range.Value,Cage=cage.Checked,ContinueAfterDeath=opt.ContinueAfterDeath,RestartBreakup=opt.RestartBreakup,
                 LightA=(double)a.Value,LightB=(double)b.Value,LightC=(double)c.Value};
             using(var dialog=new OrbitEditor(seed.Text,setup)){
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;

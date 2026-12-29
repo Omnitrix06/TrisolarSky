@@ -107,9 +107,9 @@ namespace Trisolar
                 F.V[k]=Speed[j].X;F.V[k+1]=Speed[j].Y;F.V[k+2]=Speed[j].Z;
             }
             if(settings!=null){
-                ConfigureEvolution(settings);
                 F.Lum[0]=settings.LightA;F.Lum[1]=settings.LightB;F.Lum[2]=settings.LightC;
                 if(settings.Custom)Custom=Elements.Read(settings.Elements,F);
+                ConfigureEvolution(settings);
             }
             if(!Custom&&mode==2&&seed>=9001&&seed<=9005)F.Preset(seed);else F.Init();
             Sync();
@@ -121,12 +121,15 @@ namespace Trisolar
             Advance(preroll>=0?preroll:mode==4?0:mode==2?1.8:mode==0?9.02:4.4);
         }
         public readonly Flight F=new Flight();
+        bool restartBreakup=true;
         internal void ConfigureEvolution(Options o){
+            restartBreakup=o.RestartBreakup;
+            ConfigureExchange(o);
             F.Range=Clamp(o.EscapeAU,1,2000)/Flight.AU;
             F.Cage=Mode!=4&&o.Cage&&o.EvolutionMode==Evolution.Loop;
             F.Path.Configure(o.EvolutionMode);
             if(F.Escaped&&o.EvolutionMode!=Evolution.Loop)Escape=F.Escaped=false;
-            if(F.Path.Ejected>=0&&!F.Collision&&!Shattered&&!F.Escaped)Escape=o.EvolutionMode==Evolution.Novel;
+            if(F.Path.Ejected>=0&&!F.Collision&&!Shattered&&!F.Escaped)Escape=restartBreakup&&o.EvolutionMode==Evolution.Novel;
         }
         void Crossing(int mask,string message){
             for(int i=0;i<4;i++)if((mask&(1<<i))!=0)
@@ -143,7 +146,7 @@ namespace Trisolar
         public string YearText {get{return Years.ToString("F2");}}
         public double Days { get{return ((Dead?died:Time)-born)/Flight.DAY;} }
         public string AgeText {get{return Days<365?Days.ToString("F1")+" 日":(Days/365.25).ToString("F2")+" 年";}}
-        public string Status {get{return ExchangeDone?"本组结束":F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Path.Ejected>=0?"三星瓦解 · "+Stars[F.Path.Ejected]+" 逃逸":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
+        public string Status {get{return ExchangeDone?ExchangeReason(false):F.Consumed?"恒星吞噬":F.Dispersed?"完全解体":F.Active?"近距掠过":F.Collision?"恒星相撞":F.Escaped?"越过观测边界":F.Path.Ejected>=0?"三星瓦解 · "+Stars[F.Path.Ejected]+" 逃逸":F.Lost>.01*(F.M[3]+F.Lost)?"残余行星":"";}}
         void Sync(){
             Time=F.Clock;
             for(int i=0;i<4;i++){
@@ -158,6 +161,17 @@ namespace Trisolar
             Head=(Head+1)%Capacity;Count=Math.Min(Capacity,Count+1);
         }
         internal bool Ended(Options o){return ExchangeDone||Escape||Dead&&!o.ContinueAfterDeath;}
+        internal bool WaitingForUser(Options o){return Ended(o)&&(o.Manual||Shattered&&!o.RestartPlanet);}
+        internal string EndReason(bool en){
+            if(Shattered)return en?(F.Consumed?"Planet swallowed":"Planet disrupted"):Status;
+            if(F.Collision)return en?"Stellar collision":"恒星相撞";
+            if(F.Escaped)return en?"Observation boundary":"越过观测边界";
+            if(Escape&&F.Path.Ejected>=0)return en?"Triple disrupted":"三星瓦解";
+            if(ExchangeDone)return ExchangeReason(en);
+            return en?"Civilization lost":"文明毁灭";
+        }
+        internal string PreviousEnd;
+        internal double NoticeSeconds;
         public void Advance(double dt,bool stopAtDeath=false){
             if(ExchangeDone||Escape||F.Active||stopAtDeath&&Dead)return;
             left+=dt;
@@ -174,7 +188,7 @@ namespace Trisolar
                     var track=F.Path;
                     if(track.Crossings!=0){Counts.Hit(EventCounts.EXIT);Crossing(track.Crossings,"飞出观测范围");}
                     if(track.Reentries!=0)Crossing(track.Reentries,"返回观测范围");
-                    if(track.NewlyEjected){Escape=track.Policy==Evolution.Novel;SkyEvent(Status);}
+                    if(track.NewlyEjected){Escape=restartBreakup&&track.Policy==Evolution.Novel;SkyEvent(Status);}
                 }
                 if(Exchange&&!Escape&&!F.Active)CheckExchange();
                 if(stopAtDeath&&Dead){left=0;break;}

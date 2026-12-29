@@ -95,7 +95,7 @@ namespace Trisolar
             }
         }
         double waiting;
-        public bool Waiting {get{return Example<0&&O.Manual&&U.Ended(O);}}
+        public bool Waiting {get{return Example<0&&U.WaitingForUser(O);}}
         public void RestartLive(){
             if(!Live.Ended(O))return;
             EndSample();Archive();

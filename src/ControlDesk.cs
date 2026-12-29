@@ -135,7 +135,7 @@ namespace Trisolar
             public void UpdatePicture(Bitmap frame){
                 Image old=picture.Image;picture.Image=frame;if(old!=null)old.Dispose();
                 var sc=app.surface.World;
-                string status=app.paused?"暂停":app.hidden?"遮挡暂停":sc.Example>=0?"天象演示":"实况";
+                string status=sc.Waiting?"等待重启":app.paused?"暂停":app.hidden?"遮挡暂停":sc.Example>=0?"天象演示":"实况";
                 state.Text=opt.English?(app.paused||app.hidden?"Paused":sc.Example>=0?"Preview":"Live")+"   /   "+Terms.Text(sc.U.Era)+"   /   "+sc.U.DisplayTime(true,opt.GroupYears):"●   "+status+"   ·   "+sc.U.Era+"   ·   "+sc.U.DisplayTime(false,opt.GroupYears);
                 details.Text=Local(Backdrop.Names[opt.Background])+"    /    "+Pixels(app.surface.RenderSize);
                 pause.Text=Local(app.paused?"继续演算":"暂停演算");
@@ -273,7 +273,8 @@ namespace Trisolar
                 Universe u=sc.U;var path=u.F.Path;
                 string line=u.Escape||path.Ejected>=0?u.Status:path.Outside==0?"观测范围内":"远距跟踪中";
                 if(opt.English)line=u.Escape||path.Ejected>=0?(path.Ejected>=0?"Triple disrupted":Terms.Text(line)):path.Outside==0?"In range":"Tracking";
-                if(sc.Example<0&&!u.Escape&&u.Dead&&!opt.ContinueAfterDeath)line=opt.English?"Civilization lost":"文明毁灭 · 终局";
+                if(sc.Example<0&&u.Ended(opt))line=u.EndReason(opt.English);
+                else if(sc.Example<0&&u.Exchange&&path.Ejected<0)line=opt.English?Terms.Text(u.HostText):u.HostText;
                 evolutionStatus.Text=(sc.Example>=0?(opt.English?"Preview":"预览"):(opt.English?"Live":"实况"))+"   ·   "+line+
                     (opt.English?"     Out ":"     越界 ")+path.Departures+(opt.English?"   Back ":"   返回 ")+path.Returns;
             }
@@ -285,9 +286,10 @@ namespace Trisolar
                 var desc=Txt(p,"",0,76,404,48,Accent,caption);
                 string[] tips=en?new[]{"Distant stars can return. Restart after a sustained escape from a bound pair.","Keep following the binary, escaping star and planet after breakup.","End at the observation radius. Only Loop allows a reflecting cage."}:
                     new[]{"越界后继续演算。判定恒星脱离双星、三星瓦解后换星系。","三星瓦解后仍跟踪双星、远星与行星。碰撞、吞噬或完全解体仍结束本轮。","天体越过设定半径即结束本轮。只在此模式下可开启反射边界。"};
-                updates.Add(()=>desc.Text=tips[opt.EvolutionMode]);
+                updates.Add(()=>desc.Text=opt.EvolutionMode==Evolution.Novel&&!opt.RestartBreakup?
+                    (en?"Stellar escape no longer restarts this system.":"已关闭三星瓦解重启。确认恒星逃逸后，继续追踪剩余天体。"):tips[opt.EvolutionMode]);
                 Toggle(p,en?"Edge tracking":"远距天体指示",0,134,()=>opt.TrackDistant,v=>opt.TrackDistant=v);
-                Toggle(p,en?"Manual restart":"终局后手动重启",206,134,()=>opt.Manual,v=>opt.Manual=v);
+                Toggle(p,en?"Manual restart":"终局后手动重启",206,134,()=>opt.Manual,v=>{opt.Manual=v;if(app.surface!=null)app.surface.World.ConfigureEvolution();});
                 var autoFit=Toggle(p,en?"Fit all four":"四星自动入镜",0,174,()=>opt.View==AutoFrame.CenteredZoom||opt.FitBodies,v=>opt.FitBodies=v);
                 updates.Add(()=>autoFit.Enabled=opt.View!=AutoFrame.CenteredZoom);
                 var fitHint=Txt(p,"",210,178,194,27,Soft,caption);
@@ -316,7 +318,11 @@ namespace Trisolar
                     b.Font=caption;
                 }
                 Txt(p,en?"Isolated simulations. Return to live automatically.":"独立初值，按自然演化回放，结束后自动返回原实况。",0,411,404,30,Soft,caption);
-                Btn(p,en?"Back to live":"结束预览，回到实况",0,447,404,37,()=>app.SelectSample(-1,false));
+                Btn(p,en?"Back to live":"结束预览，回到实况",0,447,198,37,()=>app.SelectSample(-1,false));
+                var rules=Btn(p,en?"Restart rules   ›":"自动重启条件   ›",206,447,198,37,()=>{
+                    using(var f=RestartRules())f.ShowDialog(this);
+                });
+                rules.ForeColor=Accent;
             }
             void SystemPage(Panel p){
                 var orbitTitle=Txt(p,"",0,0,318,21,Soft,caption);Explain(p,0,0);

@@ -44,7 +44,7 @@ namespace Trisolar
         }
         internal void ConfigureEvolution(){
             Live.ConfigureEvolution(O);
-            if(!Live.Escape){waiting=0;if(Example<0)fade=1;}
+            if(!Live.Ended(O)||Live.WaitingForUser(O)){waiting=0;if(Example<0)fade=1;}
             Refresh();
         }
         public Scene(int width,int height,Options settings)
@@ -85,7 +85,8 @@ namespace Trisolar
             if(!successor)History.Clear();
             else{
                 U.Counts.Inherit(old.Counts);U.Book=old.Book;
-                U.Book.Note(U.Counts.SystemLabel(false)+" · "+(U.Custom?"自定义":"种子 "+U.Seed)+" · 第 "+U.Civilization+" 号文明");
+                U.PreviousEnd=old.EndReason(O.English)+"  →  "+U.Counts.SystemLabel(O.English);U.NoticeSeconds=2.6;
+                U.Book.Note(old.EndReason(false)+" → "+U.Counts.SystemLabel(false)+" · "+(U.Custom?"自定义":"种子 "+U.Seed)+" · 第 "+U.Civilization+" 号文明");
             }
             extent=Framing();
             hud.NewOrbit();
@@ -108,12 +109,13 @@ namespace Trisolar
             }
             if(O.View==2){lookX=x;lookY=y;}
         }
-        public void Advance(double seconds,bool paused,bool dragging=false)
+        public void Advance(double seconds,bool paused,bool dragging=false,bool visible=true)
         {
             double smooth=1-Math.Exp(-seconds*4);
             if(!paused){
                 var previous=U;
                 bool dead=U.Dead,broken=U.Shattered;
+                if(visible&&Example<0&&U.NoticeSeconds>0)U.NoticeSeconds-=seconds;
                 Evolve(seconds);
                 if(previous==U&&preparing==null){
                     if((!dead&&U.Dead)||(!broken&&U.Shattered))U.EndSeconds=0;

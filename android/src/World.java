@@ -7,7 +7,7 @@ final class World {
     static final int[] FPS={10,15,24,30,60};
     static final double[] SPEED={.25,.5,1,2,4,8,.002};
     static final String[] MODES={"双星伴行","八字轨道","混沌三体","纪元变迁","主星更替"};
-    static final String[] INTRO={"两星互绕，行星围绕第三颗恒星运行，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，包括红矮星掠过、恒星吞噬、白矮星潮汐解体。","三颗等质量恒星轮流捕获行星，允许短暂交接。8 组初值依次实时演算，自定义初值不自动换组。"};
+    static final String[] INTRO={"两星互绕，行星围绕第三颗恒星运行，适合长期观察。","三颗等质量恒星沿近似八字轨道追逐，行星从外围出发。","三颗恒星相互扰动，行星可能更换主星或飞离。","7 组初值，包括红矮星掠过、恒星吞噬、白矮星潮汐解体。","三颗等质量恒星轮流捕获行星，允许短暂交接。8 组初值只决定起点，默认不限时。漂移和同一主星可选年限。"};
     static final String[] SKIES={"经典银河","微光银河","冷暖星云","旋涡星系","纯黑底色","本地图片"};
     static final String[] ELEMENTS={"时钟","日期与星期","文明纪年","文明状态","纪元与主星","全球均温","恒星速度条","速度曲线","天象提示","天象连线","轨道参考线","行星标记","恒星标记","天体光晕","三颗恒星","蓝色行星"};
     static final int DEFAULT=0xffff ^ (1<<12);
@@ -28,7 +28,10 @@ final class World {
     static final int[] PATH_IDS={3,4,1};
     static final double[] YEARS={6.2,26,13.3},RATE={5.4,2.1,2.8};
     String title(){return demo<10?Seeds.TITLE[demo]:PATHS[demo-10];}
-    boolean cycle,hit,manual,previewFocus,keepAfterDeath=true;
+    boolean cycle,hit,manual,previewFocus,keepAfterDeath=true,restartPlanet=true;
+    boolean awaiting(){return demo<0&&now.waitForUser(keepAfterDeath,manual,restartPlanet);}
+    double noticeSeconds;
+    String previousEnd;
     boolean ended(){return demo<0&&now.ended(keepAfterDeath);}
     double touchAngle,touchTilt;
 
@@ -48,9 +51,10 @@ final class World {
         u.f.Cage=u.mode!=4&&mode==Evolution.Loop&&get("cage",0)==1;
         u.f.Range=get("range",1075)/250.;
         if(u.f.Escaped&&mode!=Evolution.Loop)u.gone=u.f.Escaped=false;
-        if(u.f.Path.Ejected>=0&&!u.f.Collision&&!u.broken&&!u.f.Escaped)u.gone=mode==Evolution.Novel;
+        u.configureRules(on("restartBreakup"),get("restartDrift",0)==1?get("driftYears",5):0,
+            get("restartSameHost",0)==1?get("sameHostYears",10):0);
         if(!u.ended(keepAfterDeath))u.ending=0;
-        if(owner)waiting=manual&&u.ended(keepAfterDeath);
+        if(owner&&u==now)waiting=u.waitForUser(keepAfterDeath,manual,restartPlanet);
     }
     void nextSystem(){
         if(ended())now=create(mode,now.next(),0,true);
@@ -63,9 +67,15 @@ final class World {
             int first=successor?now.serial+1:1;
             Orbit next=new Orbit(context.getAssets().open("orbits"),kind,seed,pre,first,rows,lights,run?get("massModel",1):demo>=10?1:0);
             if(run)evolution(next);
-            if(successor)next.inherit(now);
+            noticeSeconds=0;
+            if(successor){
+                next.inherit(now);
+                boolean en=get("english",0)==1;
+                previousEnd=now.endReason(en)+" → "+next.counts.systemLabel(en);
+                noticeSeconds=2.6;
+            }
             if(owner){
-                next.note(next.counts.systemLabel(false)+" · "+(next.custom?"自定义":"种子 "+seed));history=next.book;waiting=false;
+                next.note((successor?now.endReason(false)+" → ":"")+next.counts.systemLabel(false)+" · "+(next.custom?"自定义":"种子 "+seed));history=next.book;waiting=false;
                 stats=next.counts;
             }
             return next;
@@ -74,7 +84,7 @@ final class World {
     }
     void configure(){
         fps=FPS[get("fps",3)];speed=SPEED[get("speed",2)];
-        view=get("view",get("rotate",0));manual=get("manual",0)!=0;keepAfterDeath=on("keepAfterDeath");
+        view=get("view",get("rotate",0));manual=get("manual",0)!=0;keepAfterDeath=on("keepAfterDeath");restartPlanet=on("restartPlanet");
         if(view!=2){touchAngle=touchTilt=0;}
         if(now!=null&&mode==get("mode",0)&&generation==selection&&config==get("config",0)){
             Orbit u=demo<0?now:live;evolution(u);
@@ -83,7 +93,7 @@ final class World {
         }
         mode=get("mode",0);generation=selection;config=get("config",0);
         demo=-1;cycle=previewFocus=false;live=null;
-        now=create(mode,mode==4?generation%Seeds.EXCHANGE.length+1:mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,false);
+        now=create(mode,mode==4?generation%Seeds.EXCHANGE_COUNT+1:mode==3?Seeds.SERIES[generation%Seeds.SERIES.length]:generation%32+1,0,false);
     }
     void example(int n,boolean tour){
         if(owner)return;
@@ -106,7 +116,7 @@ final class World {
         previewFocus=true;demo=7;cycle=hit=false;clock=freeze=0;
         now=create(2,seed,0,false);
     }
-    void step(double dt){
+    void step(double dt,boolean visible){
         if(generation!=selection)configure();
         if(paused&&demo<0)return;
         if(now.closeSeconds<6)now.closeSeconds+=dt;
@@ -134,9 +144,10 @@ final class World {
             }
             return;
         }
+        if(visible&&noticeSeconds>0)noticeSeconds-=dt;
         if(view==1||view==AutoFrame.CenteredZoom)now.angle+=.042*dt;
         if(ended()){
-            if(manual){if(owner)waiting=true;return;}
+            if(awaiting()){if(owner)waiting=true;return;}
             now.ending+=dt;
             if(now.ending>=(now.broken&&get("endFocus",0)!=0?1.15:.54)){
                 nextSystem();

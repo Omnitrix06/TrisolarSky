@@ -329,7 +329,8 @@ namespace Trisolar
         {
             if(o.Stats||o.People||o.Weather){
                 int tenth=u.DisplayTemperature;
-                bool full=lastStatus==null||o.Stats&&(lastEra!=u.Era||lastHost!=u.Host)||o.People&&lastStatus!=u.State;
+                int hostKey=u.Host<0&&u.HandingOver?-2:u.Host;
+                bool full=lastStatus==null||o.Stats&&(lastEra!=u.Era||lastHost!=hostKey)||o.People&&lastStatus!=u.State;
                 if(full||o.Weather&&lastTemperature!=tenth){
                     string temperature=Universe.TemperatureText(tenth);
                     if(full)Status(u,o,temperature);
@@ -338,7 +339,7 @@ namespace Trisolar
                         status.Paint(g=>Label(g,temperature,145,y,19,"Segoe UI",Ice,216,StringAlignment.Near),
                             new RectangleF(139,y-15,140,30));
                     }
-                    lastStatus=u.State;lastEra=u.Era;lastHost=u.Host;lastTemperature=tenth;
+                    lastStatus=u.State;lastEra=u.Era;lastHost=hostKey;lastTemperature=tenth;
                 }
             }
             if(o.SpeedBars)Bars(u);
@@ -522,17 +523,20 @@ namespace Trisolar
             quick.At(MenuX(o),page==1?MenuY(o):y>=226*scale?94*scale:Math.Min(h-94*scale,MenuY(o)+45*scale),alpha);
         }
         void RestartNotice(Universe u,Options o,int demo){
-            if(!u.Ended(o)||!o.Manual||demo>=0)return;
-            string alert=o.English?"Click to restart":"点此重启星系";
+            if(demo>=0)return;
+            bool hold=u.WaitingForUser(o);
+            if(!hold&&(o.Clean||u.NoticeSeconds<=0||u.PreviousEnd==null||u.Ended(o)))return;
+            string alert=hold?u.EndReason(o.English)+(o.English?" · Click to restart":"  ·  点此重启星系"):
+                u.PreviousEnd;
             if(notice==null)notice=new Layer(420,52,scale);
             if(lastNotice!=alert){
                 lastNotice=alert;
                 notice.Redraw(g=>{
                     using(var brush=new SolidBrush(Color.FromArgb(205,14,29,44)))g.FillRectangle(brush,15,3,390,46);
-                    Label(g,alert,210,26,20,"Microsoft YaHei UI",Ice,230);
+                    Label(g,alert,210,26,18,"Microsoft YaHei UI",Ice,230,maxWidth:366);
                 });
             }
-            notice.At(w*.5f,h*.5f);
+            notice.At(w*.5f,hold?h*.5f:h*.36f);
         }
         static string TranslateNote(string note){
             string s=Terms.Text(note).Replace(" 年"," y").Replace(" 日"," d").Replace("第 ","#").Replace(" 号文明","").Replace("毁于"," lost to ");

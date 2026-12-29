@@ -157,7 +157,9 @@ namespace Trisolar {
             O.MassModel=target.MassModel;O.Custom=target.Custom;O.Elements=target.Elements;
             O.LightA=target.LightA;O.LightB=target.LightB;O.LightC=target.LightC;
             O.EscapeAU=target.EscapeAU;O.Cage=target.Cage;
+            bool wasEnded=u.Escape||u.ExchangeDone||u.Dead&&!O.ContinueAfterDeath;
             u.ConfigureEvolution(O);
+            if((wasEnded||wait>0)&&!u.Ended(O)){wait=0;opacity=1;}
             U=u;O.Seed=u.Seed;Split=u.F.Cloud==null?null:new Breakup(u);
             angle=orbit;azimuth=O.Azimuth+angle;extent=span;fade=(float)opacity;waiting=wait;
             SkyLayer.seconds=seconds;SkyLayer.phase=phase;
@@ -169,7 +171,7 @@ namespace Trisolar {
         internal void Transfer(Checkpoint s){
             s.Take(ref Seed); s.Take(ref Mode); s.Take(ref Civilization); s.Take(ref steps);
             if(Mode==4){
-                Checkpoint.Require(Seed>=1&&Seed<=ExchangeSteps.Length);
+                Checkpoint.Require(Seed>=1&&Seed<=ExchangeCount);
                 s.Take(ref lastChange);s.Take(ref freeSteps);s.Take(ref ExchangeDone);
             }
             s.Take(ref Head); s.Take(ref Count); s.Take(ref left); s.Take(ref passLeft);

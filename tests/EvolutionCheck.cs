@@ -14,12 +14,15 @@ class EvolutionCheck {
     }
     static void ExchangeCheck(){
         var opt=Setup(1);opt.Mode=4;opt.MassModel=2;
+        int[] oldStops={4201,18301,7901,14801,5001,10201,11301,9801};
+        Check(!opt.RestartDrift&&!opt.RestartSameHost&&opt.RestartBreakup&&opt.RestartPlanet,"restart defaults");
         using(var sc=new Scene(800,450,opt)){
-            for(int seed=1;seed<=Universe.ExchangeSteps.Length;seed++){
+            for(int seed=1;seed<=Universe.ExchangeCount;seed++){
+                opt.Seed=seed;sc.NewSystem();
                 var u=sc.U;int mask=0,last=-1,n=0;
                 double maxGap=0,maxStay=0,maxRange=0,gap=0,change=0;
                 string route="";
-                while(!u.Ended(opt)&&!u.F.Active&&n<=Universe.ExchangeSteps[seed-1]){
+                while(!u.Ended(opt)&&!u.F.Active&&n<oldStops[seed-1]){
                     u.Advance(Universe.Dt);n++;
                     double near=u.Range.Min()*Flight.AU;
                     Check(.5*u.Speed[3].Sq<u.Range.Sum(r=>1/r)&&u.P[3].Sq<9&&near<3.4,"outside exchange bounds");
@@ -33,10 +36,39 @@ class EvolutionCheck {
                     }
                 }
                 Console.WriteLine("PASS group {0} steps {1} years {2:F3} changes {3} gap {4:F4} stay {5:F4} nearest {6:F4} AU {7}",seed,n,u.Years,u.Transfers,maxGap,maxStay,maxRange,route);
-                Check(u.ExchangeDone&&u.Seed==seed&&n==Universe.ExchangeSteps[seed-1]&&!u.Escape&&!u.F.Active&&mask==7&&u.Transfers>=3&&maxStay<2.1&&maxGap<.6,"exchange "+seed);
-                sc.RestartLive();
-                Check(sc.U.Counts.SystemNumber==seed+1&&sc.U.Seed==Universe.NextExchange(seed),"next exchange");
+                Check(!u.ExchangeDone&&u.Seed==seed&&n==oldStops[seed-1]&&!u.Escape&&!u.F.Active&&mask==7&&u.Transfers>=3&&maxStay<2.1&&maxGap<.6,"exchange "+seed);
+                sc.Advance(.6,false);
+                u.Advance(3/Flight.YEAR);
+                Check(sc.U==u&&!u.Ended(opt)&&!u.F.Active&&u.Years>oldStops[seed-1]*Flight.YEAR*Universe.Dt+3,"premature rollover");
+                Check(u.Counts.SystemNumber==1&&u.Counts.Current[EventCounts.DEATH]==(seed==5?1:0),"history past old cutoff");
+                if(seed==1)Check(u.HostText=="自由漂移","drift label");
             }
+            opt.Seed=1;opt.RestartDrift=true;opt.DriftYears=1;sc.NewSystem();
+            var first=sc.U;first.Advance(6/Flight.YEAR);
+            Check(first.ExchangeDone&&first.Host<0&&first.Years>3.21&&first.Years<3.24&&!first.Dead&&!first.Escape,"drift timer");
+            opt.RestartDrift=false;sc.ConfigureEvolution();
+            double t=first.Time;sc.Advance(.25,false);
+            Check(!first.ExchangeDone&&first.Time>t,"disable pending drift");
+            opt.Seed=2;opt.RestartSameHost=true;opt.SameHostYears=1;sc.NewSystem();
+            var second=sc.U;second.Advance(6/Flight.YEAR);
+            Check(second.ExchangeDone&&second.Host>=0&&second.Years>1&&second.Years<2.2,"host timer");
+            sc.Advance(.6,false);
+            Check(sc.U.Seed==3&&sc.U.Counts.SystemNumber==2&&sc.U.PreviousEnd.Contains("同一主星")
+                &&sc.U.Counts.Total[EventCounts.DEATH]==0&&sc.U.Book.Used==0,"actual cause of restart");
+            sc.Advance(3,false,visible:false);
+            Check(sc.U.NoticeSeconds==2.6&&sc.U.Years>0,"unseen restart notice");
+            sc.Advance(2.7,false);
+            Check(sc.U.NoticeSeconds<=0,"notice expires when visible");
+            opt.RestartSameHost=false;opt.Seed=7;opt.RestartBreakup=false;sc.NewSystem();
+            sc.U.Advance(27/Flight.YEAR);
+            Check(sc.U.F.Path.Ejected>=0&&!sc.U.Ended(opt),"optional breakup");
+            opt.RestartBreakup=true;sc.ConfigureEvolution();
+            Check(sc.U.Ended(opt)&&sc.U.EndReason(false)=="三星瓦解","breakup restart");
+            opt.Mode=2;opt.Seed=9002;opt.RestartPlanet=false;sc.NewSystem();
+            sc.U.Advance(2);for(int n=0;sc.U.F.Active&&n<10000;n++)sc.U.Encounter(.1);
+            Check(sc.Waiting&&sc.U.Shattered,"planet hold");
+            var lost=sc.U;sc.Advance(1,false);Check(sc.U==lost,"must wait for click");
+            sc.RestartLive();Check(sc.U!=lost&&sc.U.Counts.SystemNumber==2,"manual planet restart");
         }
     }
     [STAThread] static void Main(){

@@ -111,6 +111,22 @@ class ResumeCheck {
             using(var a=new Scene(800,450,new Options())){
                 Checkpoint.Save(a,path);Check(!File.Exists(path),"unwanted file");
             }
+            using(var a=new Scene(800,450,Settings(4,1)))
+            using(var b=new Scene(800,450,Settings(4,1))){
+                a.U.Advance(4201*Universe.Dt);
+                a.U.ExchangeDone=true; // v4 save during the old forced fade
+                a.Advance(.22,false);
+                Checkpoint.Save(a,path);
+                Check(Checkpoint.Load(b,path)&&!b.U.ExchangeDone&&b.U.Time==a.U.Time,"resume old horizon");
+                b.U.Advance(2/Flight.YEAR);
+                Check(!b.U.ExchangeDone&&b.U.Years>4&&b.U.Counts.SystemNumber==1,"continued past old horizon");
+                b.O.RestartDrift=true;b.O.DriftYears=2;b.ConfigureEvolution();
+                Checkpoint.Save(b,path);a.O.RestartDrift=true;a.O.DriftYears=2;
+                Check(Checkpoint.Load(a,path),"resume running drift counter");
+                a.U.Advance(1);b.U.Advance(1);
+                Check(a.U.ExchangeDone&&b.U.ExchangeDone&&a.U.Time==b.U.Time,"drift timer after resume");
+                Equal(a,b,path);
+            }
             var book=new Chronicle();
             book.Finish(8,1,182.625,"hot",20,true);book.Finish(7,1,365.25,"cold",91.3125);
             Check(book.Development(0,false)==.25.ToString("F2")+" 年"&&book.Partial[1]&&book.ActiveDays[1]==20,"activity follows ranked civilization");

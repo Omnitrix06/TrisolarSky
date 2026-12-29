@@ -401,7 +401,16 @@ final class SkyPaint {
         if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&!closeupActive)
             closePair(c,o,ms);
         else pair.Clear();
-        if(world.ended()&&world.manual)text(c,"点此重启  /  Restart",cx,sh*.5f,19,WHITE,255);
+        if(world.awaiting()||world.demo<0&&!clean&&world.noticeSeconds>0&&!world.ended()){
+            boolean hold=world.awaiting();
+            String msg=hold?o.endReason(en)+(en?" · Tap to restart":"  ·  点此重启星系"):world.previousEnd;
+            float y=sh*(hold?.5f:.36f);
+            paint.setTextAlign(Paint.Align.CENTER);paint.setStyle(Paint.Style.FILL);paint.setTextSize(15*s);
+            float half=min(sw*.48f,paint.measureText(msg)/2+15*s);
+            paint.setColor(0xe0132031);
+            c.drawRoundRect(cx-half,y-19*s,cx+half,y+19*s,8*s,8*s,paint);
+            text(c,msg,cx,y+5*s,15*min(1,(2*half-16*s)/max(1,paint.measureText(msg))),WHITE,240);
+        }
     }
     static final String[] CN_PAIR={"静止","靠近","远离","投影遮掩","相撞","近掠","吞噬","解体","残余行星"};
     static final String[] EN_PAIR={"Still","Closing","Receding","Overlap","Contact","Flyby","Consumed","Disrupted","Remnant"};
@@ -587,8 +596,8 @@ final class SkyPaint {
         }
         if(labels!=ms/350){
             labels=ms/350;
-            if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?(o.exchange()?"Transition":"Free"):Orbit.HOST[o.host]):
-                o.era()+"    "+(o.host<0?(o.exchange()?"主星交接中":"自由漂移"):"环绕 "+Orbit.HOST[o.host]);
+            if(show(4))era=en?Terms.Text(o.era())+"   "+(o.host<0?(o.handingOver()?"Transition":"Free"):Orbit.HOST[o.host]):
+                o.era()+"    "+(o.host<0?(o.handingOver()?"主星交接中":"自由漂移"):"环绕 "+Orbit.HOST[o.host]);
             if(show(3))stage=en?Terms.Text(o.lifeText()):(o.life>=4?"毁于":"")+o.lifeText();
             if(show(8)){
                 String event=o.debris!=null?o.state()+"  ·  最大束缚团 "+round(o.debris.Bound*100)+"%":focus>.2f?"文明终结  ·  "+Orbit.LIFE[o.life]:o.sky();

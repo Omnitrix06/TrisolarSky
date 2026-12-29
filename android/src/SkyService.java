@@ -14,7 +14,7 @@ public final class SkyService extends WallpaperService {
     static void continueAfterEnd(){
         for(SkyEngine e:engines){
             World w=e.world;
-            if(w!=null&&w.owner&&w.manual&&w.ended()){
+            if(w!=null&&w.owner&&w.awaiting()){
                 w.nextSystem();e.changed();
             }
         }
@@ -95,7 +95,7 @@ public final class SkyService extends WallpaperService {
         }
         boolean cooling;
         @Override public void onTouchEvent(MotionEvent e){
-            if(brush==null||isPreview()||state!=RunPolicy.DRAW||(!world.on("clockTap")&&!world.manual&&world.view!=2))return;
+            if(brush==null||isPreview()||state!=RunPolicy.DRAW||(!world.on("clockTap")&&!world.awaiting()&&world.view!=2))return;
             int action=e.getActionMasked();
             if(action==MotionEvent.ACTION_CANCEL){clockDown=false;return;}
             if(action==MotionEvent.ACTION_DOWN){
@@ -110,7 +110,7 @@ public final class SkyService extends WallpaperService {
                 if(World.paused){handler.removeCallbacks(this);handler.post(this);}
             }
             if(action!=MotionEvent.ACTION_UP||dragged)return;
-            if(Math.abs(x)<.21f&&world.ended()&&world.manual&&Math.abs(y-.5f)<.085f){
+            if(Math.abs(x)<.21f&&world.awaiting()&&Math.abs(y-.5f)<.085f){
                 continueAfterEnd();
             }else if(clockDown&&world.on("clockTap")&&brush.clockAt(e.getX(),e.getY()))
                 try{startActivity(new Intent(SkyService.this,Control.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
@@ -132,9 +132,12 @@ public final class SkyService extends WallpaperService {
             double dt=last==0?0:Math.min(state==RunPolicy.COMPUTE?.5:.15,(start-last)*.001);
             last=start;
             // Batch background wakeups without changing the integrator's step.
-            while(dt>.125){world.step(.125);dt-=.125;}
-            world.step(dt);
-            boolean idle=World.paused||world.manual&&world.ended();
+            boolean visible=state==RunPolicy.DRAW;
+            while(dt>.125){world.step(.125,visible);dt-=.125;}
+            world.step(dt,visible);
+            boolean hold=world.awaiting();
+            if(world.owner)World.waiting=hold;
+            boolean idle=World.paused||hold;
             if(state==RunPolicy.COMPUTE){
                 if(!idle)handler.postAtTime(this,start+(world.now.f.Active?100:250));
                 else last=0;

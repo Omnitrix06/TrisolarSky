@@ -118,6 +118,8 @@ namespace Trisolar
         public int RenderEdge;
         public int EvolutionMode;
         public bool TrackDistant=true,FitBodies=true;
+        public bool RestartPlanet=true,RestartBreakup=true,RestartDrift,RestartSameHost;
+        public int DriftYears=5,SameHostYears=10;
         public bool Cage,Manual,Minimal=true,English,Custom,Quick,NoAudit,HideLoading=true;
         public double EscapeAU=10.75,LightA=1,LightB=1,LightC=1;
         public string Elements="";
@@ -141,6 +143,8 @@ namespace Trisolar
                     Options s=(Options)new XmlSerializer(typeof(Options)).Deserialize(stream);
                     s.Seed=s.Mode==3?Scene.NextEventSeed(0):1;
                     s.UpgradeDisplay=s.LayoutVersion<5;
+                    s.DriftYears=Math.Max(1,Math.Min(999,s.DriftYears));
+                    s.SameHostYears=Math.Max(1,Math.Min(999,s.SameHostYears));
                     if(s.View<0||s.View>AutoFrame.CenteredZoom)s.View=0;
                     if(s.EvolutionMode<0||s.EvolutionMode>2)s.EvolutionMode=Evolution.Novel;
                     if(s.Cage)s.EvolutionMode=Evolution.Loop;

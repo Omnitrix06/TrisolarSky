@@ -108,10 +108,11 @@ class CoreCheck {
         ranking.Finish(2,2,182.625,"heat",36.525);ranking.Finish(1,1,365.25,"cold",91.3125);
         verify("1.00 年 / 0.25 年".equals(ranking.durations(0,false,true))&&"0.50 yr / 0.10 yr".equals(ranking.durations(1,true,true)),"ranking years");
         file=args[0];
-        for(int seed=1;seed<=Seeds.EXCHANGE.length;seed++){
-            Orbit u=make(4,seed,0);
+        int[] oldStops={4201,18301,7901,14801,5001,10201,11301,9801};
+        for(int seed=1;seed<=Seeds.EXCHANGE_COUNT;seed++){
+            Orbit u=make(4,seed,0);u.f.Path.Configure(Evolution.Novel);
             int hosts=0,previous=-1;double gap=0,longest=0,change=0;
-            for(int i=0;i<Seeds.EXCHANGE[seed-1];i++){
+            for(int i=0;i<oldStops[seed-1];i++){
                 verify(!u.ended(true)&&!u.f.Active,"early exchange "+seed+" at "+i);
                 u.advance(Orbit.DT);
                 double speed=Orbit.norm(u.v,9);
@@ -122,9 +123,26 @@ class CoreCheck {
                 verify(gap<.6&&u.years()-change<2.1,"prolonged drift/hold");
                 if(u.host>=0&&u.host!=previous){previous=u.host;hosts|=1<<previous;change=u.years();}
             }
-            verify(u.exchangeDone&&!u.gone&&hosts==7&&u.transfers>=3&&u.next()==seed%Seeds.EXCHANGE.length+1,"host exchange "+seed);
+            verify(!u.exchangeDone&&!u.gone&&hosts==7&&u.transfers>=3&&u.next()==seed%Seeds.EXCHANGE_COUNT+1,"host exchange "+seed);
+            u.advance(3/Flight.YEAR);
+            verify(!u.ended(true)&&u.years()>oldStops[seed-1]*Orbit.DT*Flight.YEAR+2.99&&u.counts.SystemNumber==1
+                &&u.counts.Current[EventCounts.DEATH]==(seed==5?1:0),"continued beyond cutoff "+seed);
+            if(seed==1)verify(u.host<0&&!u.handingOver(),"free drift");
             System.out.println("PASS exchange "+seed+" changes "+u.transfers+" gap "+longest);
         }
+        Orbit driftCase=make(4,1,0);driftCase.f.Path.Configure(Evolution.Novel);
+        driftCase.configureRules(true,1,0);driftCase.advance(6/Flight.YEAR);
+        verify(driftCase.exchangeDone&&driftCase.host<0&&driftCase.years()>3.21&&driftCase.years()<3.24,"drift timer");
+        driftCase.configureRules(true,0,0);driftCase.advance(1/Flight.YEAR);
+        verify(!driftCase.ended(true)&&driftCase.years()>4,"disable pending drift");
+        Orbit stay=make(4,2,0);stay.f.Path.Configure(Evolution.Novel);
+        stay.configureRules(true,0,1);stay.advance(6/Flight.YEAR);
+        verify(stay.exchangeDone&&stay.host>=0&&stay.years()>1&&stay.years()<2.2&&stay.endReason(false).contains("同一主星"),"host timer");
+        Orbit breakup=make(4,7,0);breakup.f.Path.Configure(Evolution.Novel);
+        breakup.configureRules(false,0,0);breakup.advance(27/Flight.YEAR);
+        verify(breakup.f.Path.Ejected>=0&&!breakup.ended(true),"optional breakup");
+        breakup.configureRules(true,0,0);
+        verify(breakup.ended(true)&&breakup.endReason(false).equals("三星瓦解"),"breakup restart");
         for(int q=0;q<3;q++){
             SeedSpace space=SeedSpace.exchange(new FileInputStream(file));space.plane=q;
             double[] before=new double[2],after=new double[2];double depth=space.row[22+space.h()];

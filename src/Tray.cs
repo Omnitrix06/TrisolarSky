@@ -427,7 +427,7 @@ namespace Trisolar
         void StepWorld(double dt){
             bool sampling=surface.World.Example>=0;
             if(!paused&&!hidden)surface.World.U.F.Pipeline=true;
-            surface.World.Advance(dt,paused||hidden,manualDrag);
+            surface.World.Advance(dt,paused||hidden,manualDrag,!covered);
             if(sampling&&surface.World.Example<0)paused=pauseBefore;
         }
         void Tick(object sender,EventArgs args)
@@ -481,12 +481,13 @@ namespace Trisolar
                 // Off-screen live mode keeps the integrator running, without submitting a
                 // full-screen draw to the desktop. A visible controls preview still refreshes.
                 bool thumbnail=desk!=null&&desk.Visible&&desk.WindowState!=FormWindowState.Minimized&&now>=nextPreview;
+                bool idle=paused||surface.World.Waiting;
                 if(covered&&!dirty&&!thumbnail){
-                    timer.Interval=paused?180:surface.World.U.F.Active?16:52;
-                    if(!paused)StepWorld(Math.Max(0,Math.Min(.12,now-last)));
+                    timer.Interval=idle?180:surface.World.U.F.Active?16:52;
+                    if(!idle)StepWorld(Math.Max(0,Math.Min(.12,now-last)));
                     last=now;return;
                 }
-                bool precise=beat!=IntPtr.Zero&&!paused&&!covered;
+                bool precise=beat!=IntPtr.Zero&&!idle&&!covered;
                 timer.Interval=precise?32:o.Fps==15?25:o.Fps==30?14:7;
                 if(!dirty&&now<due-(precise?0:.0012))return;
                 double step=1.0/o.Fps;
@@ -494,7 +495,7 @@ namespace Trisolar
                 double dt=Math.Max(0,Math.Min(.12,now-last));last=now;
                 bool drag=!covered&&Mouse();
                 if(dirty||drag||o.View==2)refresh=now+1.4;
-                if(paused && now>refresh){
+                if(idle && now>refresh){
                     timer.Interval=o.Clean||!o.Clock?160:32;
                     if(!thumbnail&&now<refresh+1)return;
                     refresh=now;

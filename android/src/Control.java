@@ -37,7 +37,7 @@ public final class Control extends Activity {
             if(world==null||art==null)return;
             long t=SystemClock.uptimeMillis();
             boolean running=isResumed&&hasWindowFocus()&&editor==null;
-            if(running)world.step(last==0?0:Math.min(.15,(t-last)*.001));
+            if(running)world.step(last==0?0:Math.min(.15,(t-last)*.001),true);
             last=t;
             if(editor!=null)editor.draw(c,t,getWidth(),getHeight());
             else art.draw(c,t,getWidth(),getHeight());
@@ -51,7 +51,7 @@ public final class Control extends Activity {
             }
             removeCallbacks(tick);
             if(!running)return;
-            if(world.demo<0&&(World.paused||world.manual&&world.now.gone)){
+            if(world.demo<0&&(World.paused||world.awaiting())){
                 if(art.show(0)||art.show(1))postDelayed(tick,RunPolicy.clockDelay(System.currentTimeMillis()));
             }else{
                 long cost=SystemClock.uptimeMillis()-t;
@@ -299,9 +299,56 @@ public final class Control extends Activity {
         });
         hint("背景按需缩小，星球和文字按屏幕尺寸绘制。图片不可用时临时使用微光银河。");
     }
+    Switch rule(LinearLayout box,String label,boolean checked){
+        Switch v=new Switch(this);
+        v.setText(label);v.setTextColor(WHITE);v.setTextSize(15);v.setChecked(checked);
+        box.addView(v,-1,dp(48));return v;
+    }
+    EditText ruleYears(LinearLayout box,Switch sw,int years,boolean en){
+        LinearLayout line=row(box);
+        EditText value=new EditText(this);
+        value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        value.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
+        value.setText(String.valueOf(years));value.setTextColor(CYAN);value.setGravity(Gravity.CENTER);
+        value.setContentDescription(sw.getText()+(en?" years":"年限"));value.setEnabled(sw.isChecked());
+        sw.setOnCheckedChangeListener((button,on)->value.setEnabled(on));
+        line.addView(value,dp(78),dp(46));line.addView(label(en?"simulated years (1–999)":"模拟年（1 至 999）",13,MUTE));
+        return value;
+    }
+    void restartRules(boolean en){
+        LinearLayout box=column();box.setPadding(dp(16),dp(12),dp(16),dp(8));box.setBackgroundColor(NIGHT);
+        ScrollView pageView=new ScrollView(this);pageView.addView(box);
+        Switch planet=rule(box,en?"Planet destroyed":"行星被吞噬或完全解体",world.on("restartPlanet"));
+        box.addView(label(en?"Off holds the last frame until tapped.":"关闭后停在终局，点击提示再重启。",12,MUTE));
+        Switch death=rule(box,en?"Civilization lost":"文明毁灭",!world.on("keepAfterDeath"));
+        Switch breakup=rule(box,en?"Triple disrupted in Novel mode":"三星瓦解 · 小说模式",world.on("restartBreakup"));
+        box.addView(label(en?"Host exchange presets only":"以下两项只对「主星更替」预设生效",14,CYAN));
+        Switch drift=rule(box,en?"No confirmed host":"连续未被主星捕获",get("restartDrift",0)==1);
+        EditText driftTime=ruleYears(box,drift,get("driftYears",5),en);
+        Switch stay=rule(box,en?"Same host continuously":"持续环绕同一主星",get("restartSameHost",0)==1);
+        EditText stayTime=ruleYears(box,stay,get("sameHostYears",10),en);
+        box.addView(label(en?"Capture resets drift. Release resets the stay. Manual restart overrides all rules.":
+            "捕获后清零漂移时间，脱离后清零环绕时间。开启「终局后手动重启」会等待点击。",12,MUTE));
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(en?"Restart rules":"自动重启条件").setView(pageView)
+            .setNegativeButton(en?"Cancel":"取消",null).setPositiveButton(en?"Apply":"应用设置",null).show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            for(EditText f:new EditText[]{driftTime,stayTime}){
+                if(!f.isEnabled())continue;
+                if(f.length()==0||Integer.parseInt(f.getText().toString())<1){
+                    f.setError(en?"Enter 1–999":"请输入 1 至 999");f.requestFocus();return;
+                }
+            }
+            SharedPreferences.Editor e=prefs.edit().putInt("restartPlanet",planet.isChecked()?1:0)
+                .putInt("keepAfterDeath",death.isChecked()?0:1).putInt("restartBreakup",breakup.isChecked()?1:0)
+                .putInt("restartDrift",drift.isChecked()?1:0).putInt("restartSameHost",stay.isChecked()?1:0);
+            if(drift.isChecked())e.putInt("driftYears",Integer.parseInt(driftTime.getText().toString()));
+            if(stay.isChecked())e.putInt("sameHostYears",Integer.parseInt(stayTime.getText().toString()));
+            e.apply();d.dismiss();refresh();select(page);
+        });
+    }
     void motion(){
         boolean en=get("english",0)==1;
-        title(en?"Wallpaper · 3.0.0":"壁纸运行方式  ·  3.0.0");
+        title(en?"Wallpaper":"壁纸运行方式");
         choose(en?"When hidden":"桌面不可见时","covered",RunPolicy.LOW,en?
             new String[]{"Keep running","Pause · Fast","Pause · Low RAM"}:
             new String[]{"后台继续演算","暂停 · 快速恢复","暂停 · 省内存"});
@@ -324,8 +371,9 @@ public final class Control extends Activity {
         choose("轨道模式","mode",0,World.MODES);
         int def=get("cage",0)==1?Evolution.Loop:Evolution.Novel;
         choose(en?"Evolution":"星系演化","evolution",def,en?new String[]{"Novel","Natural","Loop"}:new String[]{"小说模式","自然演化","循环观赏"});
-        hint((en?new String[]{"Restart on a sustained stellar escape.","Continue after stellar escape.","End at the observation radius."}:
-            new String[]{"越界继续运行，判定三星瓦解后换星系。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
+        hint((en?new String[]{"Restart on sustained stellar escape if enabled.","Continue after stellar escape.","End at the observation radius."}:
+            new String[]{"越界继续运行。三星瓦解后默认换组，可在自动重启条件中关闭。","允许恒星逃逸、行星流浪。碰撞、吞噬和完全解体仍结束本轮。","超过观测半径即结束，可在实验室启用反射边界。"})[get("evolution",def)]);
+        button(row(panel),en?"Restart rules":"自动重启条件",false,()->restartRules(en));
         toggle(en?"After loss: run on":"文明毁灭后继续演化","keepAfterDeath",1);
         hint(en?"On allows rebirth after about 0.60 years at the earliest. Off ends the system on extinction.":"脱水者可长期休眠。干仓焚毁后，开启此项且环境适宜时最快约 0.60 年重生，关闭则结束本轮。");
         if(world.view==AutoFrame.CenteredZoom)hint(en?"Centered zoom always fits all four bodies.":"居中缩放下始终开启四星自动入镜。");

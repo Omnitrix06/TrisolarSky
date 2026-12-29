@@ -2,11 +2,11 @@ using System;
 
 namespace Trisolar {
     sealed partial class Universe {
-        // Only the initial conditions and validated horizon are selected offline.
+        // Only initial conditions are chosen offline. There is no end time.
         // Flight.Step and Orbit still determine every position and host.
         static readonly int[] exchangeSeeds={23160,4921,1691,14026,917,17478,19685,21854};
-        internal static readonly int[] ExchangeSteps={4201,18301,7901,14801,5001,10201,11301,9801};
-        internal static int NextExchange(int seed){return seed%ExchangeSteps.Length+1;}
+        internal static int ExchangeCount {get{return exchangeSeeds.Length;}}
+        internal static int NextExchange(int seed){return seed%ExchangeCount+1;}
         internal bool Exchange {get{return Mode==4&&!Custom;}}
         internal bool ExchangeDone;
         int lastChange,freeSteps;
@@ -26,16 +26,35 @@ namespace Trisolar {
             P[3]=P[n%3]+new V(r,0,0).Rz(ang);
             Speed[3]=Speed[n%3]+new V((rand()-.5)*.6,v).Rx(tilt).Rz(ang);
         }
+        // Preserve the v4 counter layout. "lastChange" starts at confirmed capture.
+        // A release interrupts the stay even if the next host is the same star.
+        int driftLimit,hostLimit;
+        internal bool HandingOver {get{return Exchange&&freeSteps*Dt*Flight.YEAR<.6;}}
+        void ConfigureExchange(Options o){
+            if(!Exchange)return;
+            driftLimit=o.RestartDrift?(int)Math.Ceiling(o.DriftYears/(Dt*Flight.YEAR)):0;
+            hostLimit=o.RestartSameHost?(int)Math.Ceiling(o.SameHostYears/(Dt*Flight.YEAR)):0;
+            // 3.0.15 also set this flag at the end of a verified segment.
+            // Only currently enabled rules may stop a resumed system.
+            ExchangeDone=LimitReached();
+        }
+        bool LimitReached(){
+            return Host<0?driftLimit>0&&freeSteps>=driftLimit:
+                hostLimit>0&&(uint)(steps-lastChange)>=hostLimit;
+        }
+        internal string ExchangeReason(bool en){
+            return Host<0?(en?"Prolonged drift":"持续未被捕获"):(en?"Same host limit":"持续环绕同一主星");
+        }
         void CheckExchange(){
-            freeSteps=Host<0?freeSteps+1:0;
-            // Guard against numerical divergence. Instantaneous energy is a screen,
-            // not a prediction of permanent binding in a time-varying potential.
-            if(steps<ExchangeSteps[Seed-1] && (steps-lastChange)*Dt*Flight.YEAR<2.1
-                &&freeSteps*Dt*Flight.YEAR<.6 && P[3].Sq<9
-                &&Math.Min(Range[0],Math.Min(Range[1],Range[2]))*Flight.AU<3.4
-                &&.5*Speed[3].Sq<1/Range[0]+1/Range[1]+1/Range[2])return;
+            if(Host<0){
+                if(freeSteps<int.MaxValue)freeSteps++;
+            }else{
+                if(freeSteps>0)lastChange=steps;
+                freeSteps=0;
+            }
+            if(!LimitReached())return;
             ExchangeDone=true;
-            Record("主星更替 · 本组结束");
+            Record("主星更替 · "+ExchangeReason(false));
         }
     }
 }

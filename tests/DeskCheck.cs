@@ -56,6 +56,21 @@ namespace Trisolar
                 }
                 help.Close();Verify(scene.U==sim&&sim.Time==t,"guide changed the live system");
             }
+            using(var rules=desk.RestartRules()){
+                rules.Opacity=0;rules.Show();Application.DoEvents();
+                using(var ui=new Bitmap(rules.Width,rules.Height)){
+                    rules.DrawToBitmap(ui,new Rectangle(Point.Empty,rules.Size));
+                    ui.Save("work/restart-rules.png",ImageFormat.Png);
+                }
+                var drift=Find<CheckBox>(rules,"连续未被主星捕获");
+                var limit=Find<NumericUpDown>(rules,"连续未被主星捕获年限");
+                Verify(!drift.Checked&&!limit.Enabled&&limit.Value==5,"default rule");
+                drift.Checked=true;limit.Value=7;
+                Verify(limit.Enabled&&!o.RestartDrift,"draft isolation");
+                Find<Button>(rules,"应用设置").PerformClick();
+                Verify(o.RestartDrift&&o.DriftYears==7&&sim==scene.U&&sim.Time==t,"rule apply without reset");
+                o.RestartDrift=false;o.DriftYears=5;scene.ConfigureEvolution();
+            }
             var resume=Find<CheckBox>(desk,"下次启动续演");
             Verify(!resume.Checked&&!o.ResumeEvolution,"resume default");
             o.ResumeEvolution=true;desk.Sync();

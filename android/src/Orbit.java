@@ -80,7 +80,7 @@ final class Orbit {
     int age(){return (int)(((life>=4?died:time)-born)*Flight.YEAR);}
     String era(){return broken?state():stable?"恒纪元":"乱纪元";}
     String sky(){
-        if(gone||f.Active)return state();
+        if(exchangeDone||gone||f.Active)return state();
         if(aligned)return "三日连珠";
         if(triple)return "三日凌空";
         if(still!=0)return "飞星不动";
@@ -89,18 +89,42 @@ final class Orbit {
     }
     static int index(int[] a,int n){for(int i=0;i<a.length;i++)if(a[i]==n)return i;return -1;}
     boolean exchange(){return mode==4&&!custom;}
-    boolean exchangeDone;
-    int lastChange,freeSteps;
-    void checkExchange(){
-        freeSteps=host<0?freeSteps+1:0;
-        double speed2=v[9]*v[9]+v[10]*v[10]+v[11]*v[11];
-        if(steps<Seeds.EXCHANGE[seed-1]&&(steps-lastChange)*DT*Flight.YEAR<2.1
-            &&freeSteps*DT*Flight.YEAR<.6&&p[9]*p[9]+p[10]*p[10]+p[11]*p[11]<9
-            &&min(r[0],min(r[1],r[2]))*Flight.AU<3.4&&.5*speed2<1/r[0]+1/r[1]+1/r[2])return;
-        exchangeDone=true;
-        note("主星更替 · 本组结束");
+    boolean exchangeDone,restartBreakup=true;
+    int lastChange,freeSteps,driftLimit,hostLimit;
+    boolean handingOver(){return exchange()&&freeSteps*DT*Flight.YEAR<.6;}
+    void configureRules(boolean breakup,int driftYears,int hostYears){
+        restartBreakup=breakup;
+        if(f.Path.Ejected>=0&&!f.Collision&&!broken&&!f.Escaped)
+            gone=breakup&&f.Path.Policy==Evolution.Novel;
+        if(!exchange())return;
+        driftLimit=(int)ceil(driftYears/(DT*Flight.YEAR));
+        hostLimit=(int)ceil(hostYears/(DT*Flight.YEAR));
+        exchangeDone=limitReached();
     }
-    int next(){return mode==4?seed%Seeds.EXCHANGE.length+1:mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
+    boolean limitReached(){
+        return host<0?driftLimit>0&&freeSteps>=driftLimit:
+            hostLimit>0&&Integer.compareUnsigned(steps-lastChange,hostLimit)>=0;
+    }
+    String endReason(boolean en){
+        if(broken)return en?(f.Consumed?"Planet swallowed":"Planet disrupted"):state();
+        if(f.Collision)return en?"Stellar collision":"恒星相撞";
+        if(f.Escaped)return en?"Observation boundary":"越过观测边界";
+        if(gone&&f.Path.Ejected>=0)return en?"Triple disrupted":"三星瓦解";
+        if(exchangeDone)return host<0?(en?"Prolonged drift":"持续未被捕获"):(en?"Same host limit":"持续环绕同一主星");
+        return en?"Civilization lost":"文明毁灭";
+    }
+    void checkExchange(){
+        if(host<0){
+            if(freeSteps<Integer.MAX_VALUE)freeSteps++;
+        }else{
+            if(freeSteps>0)lastChange=steps;
+            freeSteps=0;
+        }
+        if(!limitReached())return;
+        exchangeDone=true;
+        note("主星更替 · "+endReason(false));
+    }
+    int next(){return mode==4?seed%Seeds.EXCHANGE_COUNT+1:mode==3?Seeds.SERIES[(index(Seeds.SERIES,seed)+1)%Seeds.SERIES.length]:seed%32+1;}
     Orbit(InputStream input,int mode,int seed,double start) throws IOException {
         this(input,mode,seed,start,1);
     }
@@ -113,7 +137,7 @@ final class Orbit {
     Orbit(InputStream input,int mode,int seed,double start,int first,String initial,double[] light,int model) throws IOException {
         serial=first;
         this.mode=mode;this.seed=seed;
-        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>4||mode==4&&seed>Seeds.EXCHANGE.length)throw new IOException("seed");
+        int i=index(Seeds.ALL,seed);if(i<0||mode<0||mode>4||mode==4&&seed>Seeds.EXCHANGE_COUNT)throw new IOException("seed");
         byte[] row=new byte[224];
         try(DataInputStream in=new DataInputStream(input)){
             int bank=mode==4?7:model>0&&(mode==0||mode==2)?3+(model-1)*2+mode/2:min(2,mode);
@@ -169,12 +193,13 @@ final class Orbit {
     boolean eco,custom;
     double sterile,passLeft;
     String state(){
-        return exchangeDone?"本组结束":f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Path.Ejected>=0?"三星瓦解 · "+HOST[f.Path.Ejected]+" 逃逸":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
+        return exchangeDone?endReason(false):f.Consumed?"恒星吞噬":f.Dispersed?"完全解体":f.Active?"近距掠过":f.Collision?"恒星相撞":f.Escaped?"越过观测边界":f.Path.Ejected>=0?"三星瓦解 · "+HOST[f.Path.Ejected]+" 逃逸":f.Lost>.01*(f.M[3]+f.Lost)?"残余行星":"";
     }
     void crossing(int mask,String message){
         for(int i=0;i<4;i++)if((mask&(1<<i))!=0)note((i==3?"行星":HOST[i])+" · "+message);
     }
     void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
+    boolean waitForUser(boolean keep,boolean manual,boolean restartPlanet){return ended(keep)&&(manual||broken&&!restartPlanet);}
     boolean ended(boolean keep){return exchangeDone||gone||!keep&&life>=4;}
     void advance(double dt){advance(dt,true);}
     void advance(double dt,boolean keep){
@@ -191,7 +216,7 @@ final class Orbit {
                 Evolution track=f.Path;
                 if(track.Crossings!=0){counts.Hit(EventCounts.EXIT);crossing(track.Crossings,"飞出观测范围");}
                 if(track.Reentries!=0)crossing(track.Reentries,"返回观测范围");
-                if(track.NewlyEjected){gone=track.Policy==Evolution.Novel;note(state());}
+                if(track.NewlyEjected){gone=restartBreakup&&track.Policy==Evolution.Novel;note(state());}
             }
             if(exchange()&&!gone&&!f.Active)checkExchange();
             if(!keep&&life>=4){left=0;break;}
@@ -343,7 +368,6 @@ final class Orbit {
             host=best;bound=dwell;travel=sweep;
             counts.Hit(EventCounts.CAPTURE);
             if(last>=0&&last!=host){transfers++;counts.Hit(EventCounts.TRANSFER);note("主星更替");}
-            if(exchange()&&last!=host)lastChange=steps+1;
             last=host;pending=-1;dwell=sweep=0;
         }
     }

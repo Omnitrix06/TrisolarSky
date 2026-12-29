@@ -78,7 +78,7 @@ namespace Trisolar {
         internal OrbitTrial(SeedSpace draft,Options o){
             var text=draft.Text();
             if(!Elements.Read(text,new Flight()))throw new ArgumentException("Invalid seed");
-            var copy=new Options{Mode=o.Mode,Custom=true,Elements=text,EvolutionMode=o.EvolutionMode,Cage=o.Cage,
+            var copy=new Options{Mode=o.Mode,Custom=true,Elements=text,EvolutionMode=o.EvolutionMode,Cage=o.Cage,RestartBreakup=o.RestartBreakup,
                 EscapeAU=o.EscapeAU,LightA=o.LightA,LightB=o.LightB,LightC=o.LightC};
             stopAtDeath=!o.ContinueAfterDeath;
             Run=new Universe(o.Mode==3?2:o.Mode,1,0,1,copy);
