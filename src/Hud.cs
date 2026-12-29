@@ -610,7 +610,10 @@ namespace Trisolar
         public void Draw(Universe u,Options o,DateTime now,float px,float py,float opacity,float clearance,int example,bool close,int page,bool paused)
         {
             bool demo=example>=0||close;
-            RestartNotice(u,o,example);
+            if(u.Shot==null){
+                if(shownShot!=null)ReleaseShot();
+                RestartNotice(u,o,example);
+            }
             QuickMenu(u,o,page,paused,1);
             if(o.Clean)return;
             float info=o.InfoSize*.01f;
@@ -621,7 +624,7 @@ namespace Trisolar
                 Clock(now,o);
                 clock.At(center,y+(o.Place.Stacked?44:33)*scale*z,strength,z);
             }
-            if(page==1||(page>1&&y<226*scale))return;
+            if(u.Shot!=null||page==1||(page>1&&y<226*scale))return;
             float next=y+scale*z*(o.Clock?(o.Date?(o.Place.Stacked?148:104):60):o.Date?77:0);
             // Keep fast feedback in close-ups and for the preview/GL path.
             long tick=Composition.Current!=null&&!demo?DecorationTick(now.Ticks):
@@ -662,6 +665,7 @@ namespace Trisolar
         public void NewOrbit(){pair.Clear();lastSystemAge=long.MinValue;quickStamp=null;last=-50;graphStamp=-1;lastStatus=lastSummary=lastSignal=null;}
         public void Invalidate(){NewOrbit();lastMinute=-1;for(int i=0;i<4;i++)flagKey[i]=-1;}
         public void Dispose(){
+            ReleaseShot();
             foreach(var panel in windows)panel.Dispose();
             if(leadInk!=null)leadInk.Dispose();
             for(int i=0;i<4;i++)ClearDot(i);

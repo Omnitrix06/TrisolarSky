@@ -54,6 +54,52 @@ class FinaleCheck {
             scene.Interactive=false;
         }
     }
+    static void ReplayChecks(Surface f,DateTime now){
+        var s=f.World;var o=s.O;
+        o.EndFocus=true;o.EvolutionMode=Evolution.Novel;o.RandomExchange=false;o.Speed=1;
+        o.Suns=o.Planet=true;
+        for(int kind=1;kind<=3;kind++){
+            o.Manual=kind==2;o.Mode=kind==1?4:2;o.Seed=kind==1?8:kind==2?9:1;o.MassModel=1;
+            s.NewSystem();var live=s.U;
+            var control=new Universe(o.Mode,o.Seed,0,1,o);
+            control.Advance(20/Flight.YEAR);
+            Until(s,()=>live.Shot!=null);
+            var q=live.Shot;
+            Check(q.Kind==kind&&q.Count>5&&q.Count<=128&&q.Speed>0,"replay samples");
+            Check(live.Time==control.Time&&live.F.P.SequenceEqual(control.F.P)&&live.F.V.SequenceEqual(control.F.V),"changed orbit");
+            Check(!s.Waiting&&s.CloseupActive,"pre-roll");
+            s.Advance(3.6,false);
+            Check(live.Time==control.Time&&s.EndFocus==1&&q.Cursor()>0,"terminal hold");
+            using(var img=f.Capture(now))img.Save("work/system-replay-"+kind+".png",ImageFormat.Png);
+            VerifyFixedView(f,now);
+            Check(q.Seconds==3.6,"paused playback");
+            for(int j=0;j<4;j++)if((q.Mask&(1<<j))!=0)
+                for(int n=0;n<q.Count;n++)for(int k=0;k<2;k++)Check(Math.Abs(q.At(n,j,k))<=1.000001,"cropped replay");
+            if(kind==2){
+                Check(q.Distance<=Flight.AU*(live.F.Radius[q.A]+live.F.Radius[q.B]),"contact distance");
+                Check(live.Counts.Total[EventCounts.CRASH]==1,"one collision");
+            }
+            s.Advance(2.36,false);Check(s.U==live&&s.CloseupActive,"early restart");
+            s.Advance(.06,false);Check(live.Shot==null,"replay never ended");
+            if(o.Manual){Check(s.Waiting,"manual restart");s.RestartLive();}else s.Advance(.6,false);
+            Check(s.U!=live&&s.U.Counts.SystemNumber==2,"single successor");
+        }
+        o.Manual=false;o.EvolutionMode=Evolution.Natural;o.Mode=2;o.Seed=1;s.NewSystem();
+        Until(s,()=>s.U.Shot!=null);
+        var old=s.U;double t=old.Time;
+        for(int i=0;i<75;i++)s.Advance(.1,false);
+        Check(old==s.U&&old.Time>t+1&&old.Shot==null&&!s.Waiting,"natural evolution ceased");
+        o.EndFocus=false;t=old.Time;
+        for(int i=13;i<=15;i++){
+            s.StartSample(i,false);
+            Check(s.U.Shot.Kind==i-12&&s.Live==old&&s.PreviewFocus,"preview");
+            s.Advance(4,false);
+            using(var img=f.Capture(now))Check(img.Width==1600,"preview draw");
+            s.Advance(2.1,false);
+            Check(old==s.U&&old.Time==t&&!s.CloseupActive,"preview changed live system");
+        }
+        Console.WriteLine("PASS three replay triggers, orbit parity, fixed camera, pause, manual/automatic restart, natural evolution and previews");
+    }
     [STAThread] static int Main(){
         try{
             Surface.SetProcessDPIAware();Application.EnableVisualStyles();
@@ -133,6 +179,7 @@ class FinaleCheck {
                 s.Advance(.6,false);s.Advance(.9,false);
                 Check(s.U.NoticeSeconds>0&&s.U.Counts.SystemNumber==2,"notice starts");
                 using(var img=f.Capture(now))img.Save("work/escape318.png",ImageFormat.Png);
+                ReplayChecks(f,now);
                 Console.WriteLine("PASS natural rollover over 7 seeds, rebirth, pause, focus, example, manual reset");
             }
             return 0;

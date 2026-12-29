@@ -255,7 +255,7 @@ namespace Trisolar
             }
         }
         internal bool CanCompose {
-            get{return O.Background<2&&EndFocus==0&&!O.FullRedraw&&!VisibleTrails;}
+            get{return U.Shot==null&&O.Background<2&&EndFocus==0&&!O.FullRedraw&&!VisibleTrails;}
         }
         public void Draw(DateTime now)
         {
@@ -280,11 +280,14 @@ namespace Trisolar
             if(retained!=null){for(int i=0;i<4;i++)if(i==3?(O.Planet&&Split==null):O.Suns)Sun(i);}
             if(ObserveHud && O.EventLines && O.Suns && O.Planet && Split==null&&focus<.2f)Signals();
             if(retained==null&&focus<1)foreach(int i in order)if(i==3?(O.Planet&&Split==null):O.Suns)Sun(i);
-            if(O.Planet&&(focus>0||Split!=null))DrawField();else ReleaseField();
+            if(U.Shot!=null){
+                ReleaseField();
+                SystemFrame(U.Shot,now.Ticks/TimeSpan.TicksPerMillisecond);
+            }else if(O.Planet&&(focus>0||Split!=null))DrawField();else ReleaseField();
             if(ObserveHud&&O.StarNames&&O.Suns)hud.Names(star,O.InfoOpacity*.01f*fade*(1-focus));
             if(focus>.08f&&!O.Clean&&O.Suns)Overview();
             hud.VisibleFlags=0;
-            if(!O.Clean&&O.TrackDistant&&focus<.05f&&QuickPage==0&&Split==null)
+            if(!O.Clean&&U.Shot==null&&O.TrackDistant&&focus<.05f&&QuickPage==0&&Split==null)
                 hud.Beacons(U,O,star,cx,cy,fade);
             V tag=star[3]+new V(51,-42)*scale;
             double clearance=5000;

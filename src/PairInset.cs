@@ -77,7 +77,7 @@ namespace Trisolar {
                 Label(canvas,number,217,14,panel.Km?13:15,"Segoe UI",White,244,StringAlignment.Far);
             });
         }
-        void Disc(Scene scene,int i,float x,float y,float k,float alpha,long ms){
+        internal void Disc(Scene scene,int i,float x,float y,float k,float alpha,long ms){
             var f=scene.U.F;
             float r=(float)pair.R[i];
             if(i==3&&f.Consumed)return;

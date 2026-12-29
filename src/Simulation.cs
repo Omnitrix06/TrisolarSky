@@ -177,8 +177,33 @@ namespace Trisolar
         }
         internal string PreviousEnd;
         internal double NoticeSeconds;
-        public void Advance(double dt,bool stopAtDeath=false){
+        internal SystemShot Shot;
+        internal void StartReplay(int kind){
+            if(kind==SystemShot.Contact){
+                Shot=F.Approach.Finish(F);F.Approach=null;
+                return;
+            }
+            var shot=new SystemShot(kind,kind==SystemShot.Planet?3:F.Path.Ejected,-1);
+            var xyz=new double[12];
+            // Downsample the existing trail, independent of the visible tail length.
+            const int stride=48/Sample;
+            int n=Math.Min((Count-1)/stride,SystemShot.Capacity-2);
+            for(int j=n;j>=0;j--){
+                int index=(Head-1-j*stride+Capacity)%Capacity;
+                for(int k=0;k<4;k++){
+                    V v=Track[k,index];
+                    xyz[3*k]=v.X;xyz[3*k+1]=v.Y;xyz[3*k+2]=v.Z;
+                }
+                shot.Push(xyz);
+            }
+            Shot=shot.Finish(F);
+        }
+        internal void PreviewSystem(int kind){
+            Shot=SystemShot.Demo(F,kind);Sync();
+        }
+        public void Advance(double dt,bool stopAtDeath=false,bool replay=false){
             if(ExchangeDone||Escape||F.Active||stopAtDeath&&Dead)return;
+            F.RecordContact=replay;
             left+=dt;
             while(left+1e-14>=Dt&&!ExchangeDone&&!Escape&&!F.Active){
                 left-=Dt;
@@ -196,6 +221,11 @@ namespace Trisolar
                     if(track.NewlyEjected){Escape=restartBreakup&&track.Policy==Evolution.Novel;SkyEvent(Status);}
                 }
                 if(Exchange&&!Escape&&!F.Active)CheckExchange();
+                if(replay&&!F.Active){
+                    if(F.Collision)StartReplay(SystemShot.Contact);
+                    else if(ExchangeDone&&runaway.confirmed)StartReplay(SystemShot.Planet);
+                    else if(F.Path.NewlyEjected)StartReplay(SystemShot.Breakup);
+                }
                 if(stopAtDeath&&Dead){left=0;break;}
             }
         }

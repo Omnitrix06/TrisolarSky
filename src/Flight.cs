@@ -11,6 +11,8 @@ sealed partial class Flight {
     public readonly Evolution Path=new Evolution();
     public bool Cage,Collision,Escaped,Consumed,Dispersed,Recaptured,Inside,Active;
     public Particles Cloud;
+    public SystemShot Approach;
+    public bool RecordContact;
     internal bool Pipeline;
     Particles next;
     volatile bool ready;
@@ -83,7 +85,17 @@ sealed partial class Flight {
             double h=DT-elapsed;
             for(int i=0;i<9;i+=3)for(int j=i+3;j<12;j+=3){
                 double d2=Distance2(i,j),r=Math.Sqrt(d2);
-                if(j!=9&&r<=Radius[i/3]+Radius[j/3]){Collision=true;return elapsed;}
+                if(j!=9){
+                    double contact=Radius[i/3]+Radius[j/3];
+                    if(RecordContact&&r<=3.5*contact){
+                        // Resolve the last approach at the actual adaptive steps. A third
+                        // close star cannot replace this pair unless it hits first.
+                        if(Approach==null||r<=contact&&(Approach.A!=i/3||Approach.B!=j/3))
+                            Approach=new SystemShot(SystemShot.Contact,i/3,j/3);
+                        if(Approach.A==i/3&&Approach.B==j/3)Approach.Push(P);
+                    }else if(Approach!=null&&Approach.A==i/3&&Approach.B==j/3)Approach=null;
+                    if(r<=contact){Collision=true;return elapsed;}
+                }
                 if(r>.18)continue;
                 double v2=0,rv=0;
                 for(int k=0;k<3;k++){

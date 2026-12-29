@@ -16,7 +16,10 @@ namespace Trisolar
         internal static readonly ExampleOrbit[] Paths={
             new ExampleOrbit("远星回归",3,6.2/Flight.YEAR,5.4,u=>u.F.Path.Returns>0),
             new ExampleOrbit("主星更替",4,26/Flight.YEAR,2.1,u=>u.Transfers>0),
-            new ExampleOrbit("三星瓦解",1,13.3/Flight.YEAR,2.8,u=>u.F.Path.Ejected>=0)
+            new ExampleOrbit("三星瓦解",1,13.3/Flight.YEAR,2.8,u=>u.F.Path.Ejected>=0),
+            new ExampleOrbit("行星持续逃逸",1,0,0,null),
+            new ExampleOrbit("恒星相撞",1,0,0,null),
+            new ExampleOrbit("三星系统瓦解",1,0,0,null)
         };
         internal static ExampleOrbit Get(int i){return i<All.Length?All[i]:Paths[i-All.Length];}
         // A separate replay with two receding hot stars. No deaths, clock offsets or
@@ -71,6 +74,12 @@ namespace Trisolar
             Tour=tour;Observed=false;Example=index;clipClock=hold=0;
             PreviewFocus=close||encounter>0;
             preparing=null;
+            if(index>=13){
+                var preview=new Universe(2,1,0);
+                preview.PreviewSystem(index-12);
+                UseSample(preview);PreviewFocus=true;
+                return;
+            }
             // Prepare later portions of each orbit without blocking the desktop.
             if(Interactive&&encounter==0&&shot.Start>0){
                 preparing=Task.Factory.StartNew(()=>shot.Create(index,0));
@@ -95,7 +104,7 @@ namespace Trisolar
             }
         }
         double waiting;
-        public bool Waiting {get{return Example<0&&U.WaitingForUser(O);}}
+        public bool Waiting {get{return Example<0&&U.Shot==null&&U.WaitingForUser(O);}}
         public void RestartLive(){
             if(!Live.Ended(O))return;
             EndSample();Archive();
@@ -104,6 +113,14 @@ namespace Trisolar
         }
         void Evolve(double seconds)
         {
+            if(U.Shot!=null&&preparing==null){
+                var shot=U.Shot;
+                shot.Seconds+=seconds;
+                if(shot.Seconds>=6||Example<0&&(!O.EndFocus||!O.Suns||shot.Kind==SystemShot.Planet&&!O.Planet)){
+                    U.Shot=null;
+                    if(Example>=13){EndSample();return;}
+                }else if(Example>=13||U.Ended(O))return;
+            }
             if(Example>=0){
                 if(preparing!=null){
                     if(!preparing.IsCompleted)return;
@@ -148,7 +165,11 @@ namespace Trisolar
                 }
             }else{
                 fade=Math.Min(1,fade+(float)seconds*1.25f);
-                U.Advance(seconds*Universe.Rate*O.Speed,!O.ContinueAfterDeath);
+                U.Advance(seconds*Universe.Rate*O.Speed,!O.ContinueAfterDeath,O.EndFocus&&O.Suns);
+                if(U.Shot!=null){
+                    if(!O.Planet&&U.Shot.Kind==SystemShot.Planet||U.F.Active)U.Shot=null;
+                    else fade=1;
+                }
             }
             if(U.F.Active)Split=new Breakup(U);
         }

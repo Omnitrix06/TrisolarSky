@@ -45,7 +45,8 @@ public final class Control extends Activity {
             if(timeKey!=shownTime||t>=update){
                 Orbit o=world.now;
                 shownTime=timeKey;
-                status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":world.demo>=10&&world.preroll>0?"准备演化预览":world.title())+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en,art.groupYears)+
+                if(world.demo>=13)status.setText(world.title()+"   ·   "+(art.en?"Trajectory preview":"轨迹预览"));
+                else status.setText((world.demo<0?"实况预览":world.demo==7?"近掠演算":world.demo>=10&&world.preroll>0?"准备演化预览":world.title())+"   ·   "+o.era()+"   ·   "+Orbit.durationText(timeKey,art.en,art.groupYears)+
                     (page==4?"\nα "+(int)Math.toDegrees(o.alt[0])+"°     β "+(int)Math.toDegrees(o.alt[1])+"°     γ "+(int)Math.toDegrees(o.alt[2])+"°     大气 "+Math.round(o.air*100)+" %":""));
                 update=t+500;
             }
@@ -410,6 +411,12 @@ public final class Control extends Activity {
         LinearLayout views=row(panel);
         button(views,"预览终结特写",false,()->{world.example(8,false);world.previewFocus=true;update=0;});
         button(views,"回到实况",false,()->{world.example(-1,false);update=0;});
+        LinearLayout endings=row(panel);
+        for(int i=0;i<3;i++){
+            final int id=13+i;
+            button(endings,en?new String[]{"Escape","Collision","Breakup"}[i]:new String[]{"行星逃逸","恒星相撞","三星瓦解"}[i],
+                false,()->{world.example(id,false);update=0;});
+        }
         button(row(panel),"生成新星系",false,()->{World.selection++;prefs.edit().remove("rows").remove("custom").apply();SkyService.sessionChanged();refresh();select(2);});
         hint(en?"Generating a system or restarting with new initial values clears the ranking, logs and counts.":"生成新星系或修改初值重开，两个编号从 01 开始，清空排行、日志和统计。");
         lab();

@@ -282,8 +282,8 @@ final class SkyPaint {
         }
     }
     void track(Orbit o){
-        closeupActive=(endFocus||world.previewFocus)&&show(15)&&o.inCloseup();
-        focus=closeupActive?o.focus():0;
+        closeupActive=o.shot!=null||(endFocus||world.previewFocus)&&show(15)&&o.inCloseup();
+        focus=o.shot!=null?o.shot.Opacity():closeupActive?o.focus():0;
         finale.Frame(closeupActive?o.f:null);
         if(focus<=0&&(o.debris==null||!show(15)))releaseGlobe();
     }
@@ -330,8 +330,67 @@ final class SkyPaint {
             text(c,legend,a,y0+17*s,10,ICE,(int)(245*focus));
         }
     }
+    SystemShot replay;
+    boolean replayEnglish;
+    String replayTitle,replayDetail;
+    void systemFrame(Canvas c,Orbit o,long ms){
+        SystemShot q=o.shot;
+        boolean impact=q.Kind==SystemShot.Contact;
+        double frame=q.Cursor();
+        float a=sw*.5f,b=sh*.5f,r=126*s;
+        int alpha=round(255*focus);
+        paint.setStyle(Paint.Style.FILL);
+        for(int i=0;i<4;i++)if((q.Mask&(1<<i))!=0){
+            int last=(int)ceil(frame);
+            float u=0,v=0;
+            paint.setStrokeWidth(max(1,1.15f*s));
+            for(int j=0;j<=last;j++){
+                double n=min(j,frame);
+                float x0=a+r*(float)q.At(n,i,0),y0=b+r*(float)q.At(n,i,1);
+                if(j>0){
+                    tint(bodies[i],(int)(alpha*(.16+.78*j/last)));
+                    c.drawLine(u,v,x0,y0,paint);
+                }
+                u=x0;v=y0;
+            }
+            if(impact){
+                pair.X[i]=u;pair.Y[i]=v;pair.R[i]=o.f.Radius[i]*r/q.Span;
+                pairBody(c,o,i,1,alpha,ms);
+            }else{
+                if(show(13)){
+                    c.save();c.translate(u,v);c.scale(31*s,31*s);
+                    paint.setShader(halos[i]);paint.setAlpha(alpha);c.drawCircle(0,0,1,paint);
+                    paint.setShader(null);c.restore();
+                }
+                tint(bodies[i],alpha);c.drawCircle(u,v,(i==3?3.1f:4.4f)*s,paint);
+                tint(WHITE,alpha);c.drawCircle(u,v,(i==3?1.6f:2.7f)*s,paint);
+                if(!clean&&show(8)&&i==q.A){
+                    tint(ICE,(int)(alpha*.7*opacity/100));paint.setStrokeWidth(max(1,.62f*s));
+                    c.drawLine(u+5*s,v+5*s,u+17*s,v+17*s,paint);
+                    text(c,name(i),u+18*s,v+31*s,11,ICE,alpha);
+                }
+            }
+        }
+        if(clean||!show(8))return;
+        if(replay!=q||replayEnglish!=en){
+            replay=q;replayEnglish=en;
+            boolean planet=q.Kind==SystemShot.Planet;
+            String what=impact?(en?"Contact  ":"恒星相撞  ")+name(q.A)+" × "+name(q.B):
+                planet?(en?"Planet escape":"行星持续逃逸"):(en?"Breakup  ·  ":"三星瓦解  ·  ")+name(q.A)+(en?" departs":" 星逃逸");
+            replayTitle=(world.demo>=13?(en?"Preview  /  ":"预览  /  "):(en?"Replay  /  ":"轨迹回放  /  "))+what;
+            replayDetail=impact?(en?"At contact  ":"接触时星心距  ")+round(q.Distance*Flight.KM/Flight.AU)+" km"+(en?"   ·   Relative  ":"   ·   相对速度  "):
+                (planet?(en?"From stars  ":"确认时距三星质心  "):(en?"From pair  ":"确认时距双星质心  "))+round(q.Distance*100)/100.+" AU"+(en?"   ·   Outward  ":"   ·   径向远离  ");
+            replayDetail+=round(q.Speed*100)/100.+" km/s";
+        }
+        text(c,replayTitle,a,b+119*s,14,WHITE,alpha);
+        text(c,replayDetail,a,b+141*s,10,ICE,alpha);
+        paint.setStrokeWidth(max(1,.7f*s));tint(ICE,alpha*opacity/400);
+        c.drawLine(a-64*s,b+154*s,a+64*s,b+154*s,paint);
+        tint(WHITE,alpha*opacity/115);
+        c.drawLine(a-64*s,b+154*s,a-64*s+128*s*(float)min(1,q.Seconds/5),b+154*s,paint);
+    }
     void overview(Canvas c){
-        float a=sw-47*s,b=sh*.5f-82*s,r=37*s;
+        float a=sw-47*s,b=sh*.5f-(world.now.shot==null?82:112)*s,r=37*s;
         int alpha=(int)(focus*opacity*2.4f);
         tint(0xff071627,alpha*2/3);c.drawCircle(a,b,r,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.6f*s);
@@ -399,11 +458,13 @@ final class SkyPaint {
             if(show(14))for(int j=0;j<3;j++)sun(c,j);
             if(show(15)&&o.debris==null)sun(c,3);
         }
-        if(show(15)){
-            if(focus>0||o.debris!=null)field(c,o,ms);
+        if(o.shot!=null)systemFrame(c,o,ms);
+        else {
+            replay=null;
+            if(show(15)&&(focus>0||o.debris!=null))field(c,o,ms);
         }
         if(focus>0&&show(14)&&(mask&0x1fff)!=0)overview(c);
-        if(!clean&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
+        if(!clean&&o.shot==null&&beacons&&focus<.05f&&o.debris==null)edge(c,o);
         cx=sw/2;
         if(!clean&&(mask&(compact?7:0x1fff))!=0)hud(c,o,ms);
         if(pairInset&&world.demo<0&&!clean&&!compact&&show(6)&&show(14)&&!closeupActive)
@@ -578,6 +639,13 @@ final class SkyPaint {
             weekday=en?new java.text.SimpleDateFormat("EEEE",java.util.Locale.ENGLISH).format(d):
                 "星期"+"日一二三四五六".charAt(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)-1);
         }
+        float size=scale[1]*.01f,row=py[1];
+        if(show(0)){text(c,clock,px[1],row,44*size,WHITE,223);row+=23*s*size;}
+        if(show(1)){
+            text(c,weekday,px[1],row,12*size,ICE,182);
+            text(c,date,px[1],row+17*s*size,11.5f*size,ICE,178);
+        }
+        if(o.shot!=null)return;
         // The clock and temperature use independent display cadences.
         if(show(2)){
             long elapsed=Orbit.durationKey(o.time/Flight.DAY);
@@ -620,12 +688,6 @@ final class SkyPaint {
             }
         }
         if(!compact&&audit&&(o.f.Cage||o.custom||o.f.Error>.001||o.f.Lum[0]!=1||o.f.Lum[1]!=1||o.f.Lum[2]!=1)&&world.demo<0)text(c,o.f.Cage?"CAGE":o.f.Error>.001?"ΔE > 0.1%":o.custom?"CUSTOM":"LUMINOSITY",cx,.067f*sh,11,ICE,220);
-        float size=scale[1]*.01f,row=py[1];
-        if(show(0)){text(c,clock,px[1],row,44*size,WHITE,223);row+=23*s*size;}
-        if(show(1)){
-            text(c,weekday,px[1],row,12*size,ICE,182);
-            text(c,date,px[1],row+17*s*size,11.5f*size,ICE,178);
-        }
         if(show(2)){
             text(c,age,px[2],py[2],ageSize,WHITE,158);
             text(c,systemAge,px[2],py[2]+.16f*s*scale[2],systemSize,ICE,170);

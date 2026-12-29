@@ -24,12 +24,12 @@ final class World {
     Orbit now,live;
     int mode,generation,fps,demo=-1,config,view;
     double speed,clock,freeze,preroll;
-    static final String[] PATHS={"远星回归","主星更替","三星瓦解"};
+    static final String[] PATHS={"远星回归","主星更替","三星瓦解","行星持续逃逸","恒星相撞","三星系统瓦解"};
     static final int[] PATH_IDS={3,4,1};
     static final double[] YEARS={6.2,26,13.3},RATE={5.4,2.1,2.8};
     String title(){return demo<10?Seeds.TITLE[demo]:PATHS[demo-10];}
     boolean cycle,hit,manual,previewFocus,keepAfterDeath=true,restartPlanet=true;
-    boolean awaiting(){return demo<0&&now.waitForUser(keepAfterDeath,manual,restartPlanet);}
+    boolean awaiting(){return demo<0&&now.shot==null&&now.waitForUser(keepAfterDeath,manual,restartPlanet);}
     double noticeSeconds;
     String previousEnd;
     boolean ended(){return demo<0&&now.ended(keepAfterDeath);}
@@ -47,6 +47,9 @@ final class World {
     boolean on(String name){return get(name,1)!=0;}
     void evolution(Orbit u){
         int mode=get("evolution",get("cage",0)==1?Evolution.Loop:Evolution.Novel);
+        int visible=get("elements",DEFAULT);
+        u.replay=get("endFocus",0)!=0&&(visible&(1<<14))!=0;
+        if(u.shot!=null&&(!u.replay||u.shot.Kind==SystemShot.Planet&&(visible&(1<<15))==0))u.shot=null;
         u.f.Path.Configure(mode);
         u.f.Cage=u.mode!=4&&mode==Evolution.Loop&&get("cage",0)==1;
         u.f.Range=get("range",1075)/250.;
@@ -54,7 +57,7 @@ final class World {
         u.configureRules(on("restartBreakup"),get("restartDrift",0)==1?get("driftYears",5):0,
             get("restartSameHost",0)==1?get("sameHostYears",10):0,on("restartRunaway"));
         if(!u.ended(keepAfterDeath))u.ending=0;
-        if(owner&&u==now)waiting=u.waitForUser(keepAfterDeath,manual,restartPlanet);
+        if(owner&&u==now)waiting=u.shot==null&&u.waitForUser(keepAfterDeath,manual,restartPlanet);
     }
     void nextSystem(){
         if(ended())now=create(mode,startSeed(now.next(),true),0,true);
@@ -108,7 +111,11 @@ final class World {
         if(n<0){if(live!=null)now=live;live=null;cycle=false;demo=-1;return;}
         if(demo<0)live=now;
         demo=n;cycle=tour;hit=false;clock=freeze=0;
-        if(n>=10){
+        if(n>=13){
+            previewFocus=true;preroll=0;
+            now=create(2,1,0,false);
+            now.shot=SystemShot.Demo(now.f,n-12);
+        }else if(n>=10){
             now=create(2,PATH_IDS[n-10],0,false);
             now.f.Path.Configure(Evolution.Natural);
             preroll=YEARS[n-10]/Flight.YEAR;
@@ -127,6 +134,13 @@ final class World {
         if(generation!=selection)configure();
         if(paused&&demo<0)return;
         if(now.closeSeconds<6)now.closeSeconds+=dt;
+        if(now.shot!=null){
+            now.shot.Seconds+=dt;
+            if(now.shot.Seconds>=6||demo<0&&get("endFocus",0)==0){
+                now.shot=null;
+                if(demo>=13){example(-1,false);return;}
+            }else if(demo>=13||ended())return;
+        }
         if(demo>=0){
             if((demo>=10||now.seed==Seeds.RECOVERY)&&preroll>0){
                 // Warm up in small batches, never block the launcher on a whole orbit.
@@ -160,6 +174,9 @@ final class World {
                 nextSystem();
             }
         }else if(now.f.Active)now.encounter(dt);
-        else now.advance(dt*speed*Orbit.RATE,keepAfterDeath);
+        else {
+            now.advance(dt*speed*Orbit.RATE,keepAfterDeath);
+            if(now.shot!=null&&(now.f.Active||now.shot.Kind==SystemShot.Planet&&(get("elements",DEFAULT)&(1<<15))==0))now.shot=null;
+        }
     }
 }

@@ -222,9 +222,26 @@ final class Orbit {
     void note(String s){book.Note(s,(int)(time/Flight.DAY)+" 日   ");}
     boolean waitForUser(boolean keep,boolean manual,boolean restartPlanet){return ended(keep)&&(manual||broken&&!restartPlanet);}
     boolean ended(boolean keep){return exchangeDone||gone||!keep&&life>=4;}
+    SystemShot shot;
+    boolean replay;
+    void startReplay(int kind){
+        if(kind==SystemShot.Contact){
+            shot=f.Approach.Finish(f);f.Approach=null;
+            return;
+        }
+        shot=new SystemShot(kind,kind==SystemShot.Planet?3:f.Path.Ejected,-1);
+        double[] xyz=new double[12];
+        for(int j=min(count,SystemShot.Capacity-1);j>0;j--){
+            int k=(head-j+CAP)%CAP;
+            for(int i=0;i<12;i++)xyz[i]=history[12*k+i];
+            shot.Push(xyz);
+        }
+        shot.Finish(f);
+    }
     void advance(double dt){advance(dt,true);}
     void advance(double dt,boolean keep){
         if(ended(keep)||f.Active)return;
+        f.RecordContact=replay;
         left+=dt;
         while(left+1e-14>=DT&&!exchangeDone&&!gone&&!f.Active){
             left-=DT;
@@ -240,6 +257,11 @@ final class Orbit {
                 if(track.NewlyEjected){gone=restartBreakup&&track.Policy==Evolution.Novel;note(state());}
             }
             if(exchange()&&!gone&&!f.Active)checkExchange();
+            if(replay&&!f.Active){
+                if(f.Collision)startReplay(SystemShot.Contact);
+                else if(exchangeDone&&runaway.confirmed)startReplay(SystemShot.Planet);
+                else if(f.Path.NewlyEjected)startReplay(SystemShot.Breakup);
+            }
             if(!keep&&life>=4){left=0;break;}
         }
     }

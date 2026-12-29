@@ -274,6 +274,14 @@ namespace Trisolar
             Find<Button>(desk,"预览终结特写").PerformClick();Verify(scene.Example==8&&scene.PreviewFocus&&!o.EndFocus,"one-shot preview");
             camera.Checked=true;camera.Checked=false;Verify(!scene.PreviewFocus&&!o.EndFocus,"cancel close-up");
             Find<Button>(desk,"结束预览 · 回实况").PerformClick();Verify(scene.Example<0&&!o.EndFocus,"exit preview");
+            var more=Find<Button>(desk,"更多特写  ▾").ContextMenuStrip;
+            var original=scene.U;
+            for(int i=1;i<=3;i++){
+                more.Items[i].PerformClick();
+                Verify(scene.Example==12+i&&scene.U.Shot.Kind==i&&scene.Live==original,"system preview");
+                scene.Advance(6.01,false);
+                Verify(scene.U==original&&scene.Example<0,"back from system preview");
+            }
             bool wasDead=scene.U.Dead;
             scene.U.Dead=true;scene.U.EndSeconds=6;
             camera.Checked=true;Verify(scene.U.EndSeconds==0,"re-enable during extinction");

@@ -362,7 +362,17 @@ namespace Trisolar
                 updates.Add(UpdatePreviewAction);
                 var mass=Btn(p,"质量设置",0,448,130,37,app.ShowLab);
                 updates.Add(()=>mass.Text=(opt.English?"Mass  ·  ":"质量  ·  ")+(opt.Custom?(opt.English?"Custom":"自定义"):opt.Mode==4?(opt.English?"Equal":"更替等质量"):opt.Mode==3?(opt.English?"Series":"纪元预设"):opt.Mode==1?(opt.English?"Equal":"八字等质量"):(opt.English?new[]{"Legacy","Novel","α Cen"}:new[]{"旧版","小说近似","南门二参考"})[opt.MassModel]));
-                Btn(p,opt.English?"Disruption":"预览潮汐解体",274,448,130,37,()=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
+                var choices=new ContextMenuStrip{ShowImageMargin=false,Font=body};
+                var more=Btn(p,opt.English?"More views  ▾":"更多特写  ▾",274,448,130,37,()=>
+                    choices.Show(p,R(274,448,0,0).Location,ToolStripDropDownDirection.AboveRight));
+                more.ContextMenuStrip=choices;
+                more.Disposed+=delegate{choices.Dispose();};
+                choices.Items.Add(opt.English?"Tidal disruption":"潮汐解体",null,(sender,args)=>{WindowState=FormWindowState.Minimized;app.SelectSample(7,false,9004);});
+                for(int i=0;i<3;i++){
+                    int index=13+i;
+                    string label=opt.English?new[]{"Planet escape","Stellar collision","Triple breakup"}[i]:ExampleOrbit.Get(index).Title;
+                    choices.Items.Add(label,null,(sender,args)=>app.SelectSample(index,false));
+                }
             }
             protected override void Dispose(bool disposing){
                 if(disposing){

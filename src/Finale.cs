@@ -14,11 +14,13 @@ namespace Trisolar
         bool mapEnglish;
         // Reserve the whole shot, including its first zero-zoom frame.
         internal bool CloseupActive {get{
+            if(U.Shot!=null)return true;
             return O.Planet&&(O.EndFocus||PreviewFocus&&preparing==null)&&
                 (Split!=null||U.F.Active||U.Dead&&U.EndSeconds<6);
         }}
         internal float EndFocus{
             get{
+                if(U.Shot!=null)return U.Shot.Opacity();
                 if(!CloseupActive)return 0;
                 if(Split!=null)return (float)Math.Min(1,Split.Seconds/.65);
                 if(!U.Dead)return 0;

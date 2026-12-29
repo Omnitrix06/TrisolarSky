@@ -146,8 +146,9 @@ class CoreCheck {
         distantBound.configureRules(true,0,0,true);distantBound.advance(35/Flight.YEAR);
         verify(!distantBound.ended(true)&&distantBound.host<0&&Math.min(distantBound.r[0],Math.min(distantBound.r[1],distantBound.r[2]))*Flight.AU>45,"remote planet still bound");
         Orbit escaped=make(4,8,0);escaped.f.Path.Configure(Evolution.Novel);
-        escaped.configureRules(true,0,0,true);escaped.advance(20/Flight.YEAR);
+        escaped.configureRules(true,0,0,true);escaped.replay=true;escaped.advance(20/Flight.YEAR);
         verify(escaped.exchangeDone&&escaped.years()>17.20&&escaped.years()<17.24&&escaped.endReason(false).equals("行星持续逃逸"),"sustained escape");
+        verify(escaped.shot.Kind==SystemShot.Planet&&escaped.shot.Distance>20&&escaped.shot.Speed>0,"runaway replay");
         escaped.configureRules(true,0,0,false);escaped.advance(5/Flight.YEAR);
         verify(!escaped.ended(true)&&escaped.years()>22,"escape disabled");
         escaped.f.Path.Configure(Evolution.Natural);escaped.configureRules(true,0,0,true);escaped.advance(5/Flight.YEAR);
@@ -240,6 +241,18 @@ class CoreCheck {
         fixedGrid.Spin+=1.9;planetMap.Camera(0,0,1,1,0,0,0,1,0);planetMap.Thermal(fixedGrid,1);
         verify(java.util.Arrays.equals(basePixels,planetMap.Pixels),"fixed geographic view");
         System.out.println("PASS locked overview, edge marker, live bodies and fixed geographic view");
+        for(int kind=1;kind<=3;kind++){
+            Flight testFlight=new Flight();
+            SystemShot q=SystemShot.Demo(testFlight,kind);
+            verify(q.Kind==kind&&q.Count>10&&q.Count<=128&&q.Speed>0,"system preview");
+            for(int j=0;j<4;j++)if((q.Mask&(1<<j))!=0)
+                for(int n=0;n<q.Count;n++)for(int k=0;k<2;k++)verify(Math.abs(q.At(n,j,k))<1.00001,"bounded projection");
+            q.Seconds=2;verify(q.Opacity()==1&&q.Cursor()>0,"replay time");
+        }
+        Orbit collision=new Orbit(new FileInputStream(file),2,9,0,1,null,null,1);
+        collision.replay=true;collision.f.Path.Configure(Evolution.Novel);collision.advance(9/Flight.YEAR);
+        verify(collision.f.Collision&&collision.shot.Kind==SystemShot.Contact&&collision.shot.Count>5,"contact replay");
+        System.out.println("PASS collision, escape and breakup trajectory replays");
         Orbit shot=make(0,1,0);shot.life=4;shot.closeSeconds=0;
         verify(shot.inCloseup()&&shot.focus()==0,"reserve inset before zoom");
         shot.closeSeconds=5.99;verify(shot.inCloseup(),"reserve while returning");
@@ -295,7 +308,8 @@ class CoreCheck {
                 verify(!v.gone&&v.f.Path.Returns>=2,"planet return");
             }
             if(id==1){
-                v.advance(19/Flight.YEAR);
+                v.replay=true;v.advance(19/Flight.YEAR);
+                verify(v.shot.Kind==SystemShot.Breakup&&v.shot.A==0&&v.shot.Speed>0,"breakup replay");
                 verify(v.gone&&v.f.Path.Ejected==0&&!v.f.Escaped,"novel escape");
                 novel.f.Path.Configure(Evolution.Natural);
                 novel.advance(22/Flight.YEAR);
